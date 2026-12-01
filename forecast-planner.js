@@ -42,55 +42,26 @@
             const b=make('button','',label);b.type='button';b.setAttribute('aria-pressed',String(editing===key));b.onclick=()=>{editing=key;renderRange(true);};tabs.append(b);
         }
         calendar.append(tabs);
-        const grid=make('div','planner-grid');calendar.append(grid);
-        for(const d of '일월화수목금토')grid.append(make('span','planner-weekday',d));
-        for(let i=0;i<ProgressCore.dayOfWeek(progressMonth()+'-01');i++)grid.append(make('span',''));
         const chosen=editing==='start'?start:end;
-        for(let day=1;day<=ProgressCore.daysInMonth(progressMonth());day++){
-            const date=progressMonth()+'-'+String(day).padStart(2,'0'),b=make('button','planner-day',String(day));b.type='button';b.dataset.date=date;
-            b.classList.toggle('in-range',date>=start&&date<=end);b.classList.toggle('range-edge',date===start||date===end);
-            b.setAttribute('aria-label',`${date} ${editing==='start'?'시작일':'종료일'}`);b.setAttribute('aria-pressed',String(date===chosen));
-            b.disabled=progressLoading||(editing==='end'&&date<start);b.tabIndex=date===chosen?0:-1;
-            b.onclick=()=>{
+        calendar.append(FeeSelectionUI.calendar({month:progressMonth(),selected:chosen,from:start,until:end,min:editing==='end'?start:'',suffix:editing==='start'?'시작일':'종료일',disabled:progressLoading,onSelect:date=>{
                 if(editing==='start'){editing='end';setProgressCutoff(date);renderRange(true);}
                 else {editing='';setProgressEnd(date);buttons.end.focus();}
-            };
-            grid.append(b);
-        }
+        }}));
         calendar.append(make('p','planner-calendar-hint',editing==='start'?'예상 수업을 시작할 날짜를 선택하세요.':'마지막 수업일까지 포함됩니다. 종료일을 선택하세요.'));
         const all=make('button','planner-month-action','이달 전체 선택');all.type='button';all.onclick=()=>{
             editing='';progressState.rangeExplicit=true;progressState.cutoff=progressMonth()+'-01';progressState.endDate=ProgressCore.monthEnd(progressMonth());renderProgress();buttons.start.focus();
         };calendar.append(all);
         if(focus)calendar.querySelector('.planner-day[tabindex="0"]')?.focus();
     }
-    function calendarKeys(event){
-        const b=event.target.closest('button');if(!b)return;
-        const host=b.closest('.planner-grid,#progressDates');if(!host)return;
-        const all=[...host.querySelectorAll('button')],at=all.indexOf(b);
-        let next=event.key==='ArrowRight'?at+1:event.key==='ArrowLeft'?at-1:event.key==='ArrowDown'?at+7:event.key==='ArrowUp'?at-7:event.key==='Home'?0:event.key==='End'?all.length-1:null;
-        if(next===null)return;event.preventDefault();next=Math.max(0,Math.min(all.length-1,next));
-        const step=next>=at?1:-1;while(all[next]?.disabled)next+=step;
-        if(all[next]){all.forEach(x=>x.tabIndex=-1);all[next].tabIndex=0;all[next].focus();}
-    }
     calendar.addEventListener('keydown',event=>{
-        if(event.key==='Escape'){event.preventDefault();const key=editing;editing='';renderRange();buttons[key]?.focus();}else calendarKeys(event);
+        if(event.key==='Escape'){event.preventDefault();const key=editing;editing='';renderRange();buttons[key]?.focus();}
     });
-    el('progressDates').addEventListener('keydown',calendarKeys);
+    el('progressDates').addEventListener('keydown',FeeSelectionUI.calendarKeys);
     function render(){
-        renderRange();cards.replaceChildren();if(!progressBound())return;
-        const result=progressResult(),select=el('progressTemplate'),focusId=document.activeElement?.dataset.templateId;
-        for(const r of result.templates){
-            const info=parseSubjectInfo(r.className),b=make('button','planner-template');b.type='button';b.dataset.templateId=r.id;
-            const chosen=r.id===select.value;b.setAttribute('aria-pressed',String(chosen));b.disabled=progressLoading;
-            const top=make('span','planner-template-top'),name=make('strong','',info.mainName||r.className);
-            top.append(name,make('span','planner-template-check',chosen?'선택됨':'선택'));
-            b.append(top,make('span','planner-template-teacher',`${r.teacher||'강사 미지정'} · ${r.className.split('-')[1]?.split('(')[0]||'수업'}`));
-            const facts=make('span','planner-template-facts');facts.append(make('span','',`${r.start}–${r.end}`),make('strong','',progressMoney(r.amount)));
-            b.append(facts,make('span','planner-template-source',`${r.minutes===null?'시간 확인 필요':r.minutes/60+'시간'} · ${(r.sourceMonth||r.date.slice(0,7)).replace('-','년 ')}월 기준 · 회당 금액`));
-            b.onclick=()=>{select.value=r.id;renderProgressDates();};cards.append(b);
-        }
+        renderRange();if(!progressBound()){cards.replaceChildren();return;}
+        const result=progressResult(),select=el('progressTemplate');
+        FeeSelectionUI.renderCards(cards,result.templates.map(r=>({id:r.id,...FeeCalendarCore.info(r.className,r.teacher),time:`${r.start}–${r.end}`,hours:r.minutes===null?null:r.minutes/60,amount:r.amount,source:(r.sourceMonth||r.date.slice(0,7)).replace('-','년 ')+'월 기준',selected:r.id===select.value,disabled:progressLoading,onSelect:()=>{select.value=r.id;renderProgressDates();}})));
         if(!result.templates.length)cards.append(make('p','ui-help','기준 수업이 없습니다. 달력의 + 버튼으로 수업을 직접 추가하세요.'));
-        if(focusId)[...cards.children].find(b=>b.dataset.templateId===focusId)?.focus();
         const selected=result.templates.find(r=>r.id===select.value);
         const rows=selected?result.predicted.filter(r=>r.templateId===selected.id||r.id.startsWith(selected.id+'@')||selected.aliases?.some(id=>r.id.startsWith(id+'@'))):[];
         selection.textContent=selected?`${parseSubjectInfo(selected.className).mainName||selected.className} 선택 ${rows.length}회 · ${rows.some(r=>r.amount===null)?'금액 확인 필요':progressMoney(rows.reduce((sum,r)=>sum+r.amount,0))}`:'';

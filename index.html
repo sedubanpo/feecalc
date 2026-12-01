@@ -537,12 +537,11 @@
                                     <button type="button" id="selectModeExcludeButton" onclick="setSelectCalendarMode('exclude')" class="rounded-md px-2.5 py-1.5 text-[10px] font-black">전체 제외</button>
                                 </div>
                             </div>
-                            <div class="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                                <label class="relative block">
-                                    <span class="sr-only">납부 기준일</span>
-                                    <input id="selectCutoffDay" type="number" min="1" max="31" value="15" class="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 pr-9 text-right text-sm font-black tabular-nums text-slate-800 focus:border-[#004094] focus:outline-none" onkeydown="if(event.key==='Enter') applySelectCutoff()">
-                                    <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">일까지</span>
-                                </label>
+                            <div class="fee-cutoff-controls">
+                                <div class="fee-date-field">
+                                    <input id="selectCutoffDay" type="hidden" value="15">
+                                    <input id="selectCutoffDate" type="date" data-calendar-label="계산 종료일" onchange="document.getElementById('selectCutoffDay').value=Number(this.value.slice(8))">
+                                </div>
                                 <button type="button" onclick="applySelectCutoff()" class="h-10 rounded-lg bg-[#004094] px-4 text-[11px] font-black text-white hover:bg-blue-800">선택일까지 계산</button>
                             </div>
                             <div class="mt-2 flex items-center justify-between gap-3">
@@ -3166,7 +3165,7 @@
                 <button onclick="removeFirstRegRow('frow-${id}')" class="absolute top-2 right-2 text-gray-300 hover:text-red-500">✖</button>
                 <div class="mb-3"><input type="text" class="sub-name w-full text-base font-bold border-b p-1 focus:outline-none focus:border-rose-500" placeholder="예: 수학-개별정규-홍길동T-3h" value="${escapeHtml(nameVal)}" oninput="renderFirstRegistrationView()"></div>
                 <div class="grid grid-cols-2 gap-2 text-xs">
-                    <div><label class="block text-gray-400 mb-0.5">등원 시작일</label><input type="date" class="first-start-date w-full p-2 border rounded text-sm font-bold" value="${escapeHtml(startDate)}" onchange="renderFirstRegistrationView()"></div>
+                    <div class="fee-date-field col-span-2"><input type="date" data-calendar-label="등원 시작일" aria-label="등원 시작일" min="2000-01-01" max="2099-12-31" class="first-start-date" value="${escapeHtml(startDate)}" onchange="renderFirstRegistrationView()"></div>
                     <div class="col-span-2 first-weekday-field"><label class="block text-gray-400 mb-1">수업 요일</label><div class="first-weekday-options">${dayButtons}</div></div>
                     <div><label class="block text-gray-400 mb-0.5">수업 시간</label><input type="number" class="first-hours w-full p-2 border rounded text-right text-sm font-bold" placeholder="3" value="${safeHours}" oninput="renderFirstRegistrationView()"></div>
                     <div><label class="block text-gray-400 mb-0.5">단가 기준</label>${buildRateModeSelect(rateModeVal, 'renderFirstRegistrationView()')}</div>
@@ -3249,6 +3248,7 @@
             return lines.join('\n');
         }
         function renderFirstRegistrationView() {
+            window.FeeSelectionUI?.mountDates(document.getElementById('firstRegList'));
             if (currentTab !== 'first') return;
             restoreDefaultPriceSummaryArea();
             const rows = collectFirstRegistrationRows();
@@ -4345,17 +4345,18 @@
     <script src="discount-core.js?v=20261013-discount"></script>
     <script src="record-history.js?v=20261025-versions"></script>
     <script src="progress-core.js?v=20261104-prior-makeup"></script>
-    <script src="progress-ui.js?v=20261202-planner-records"></script>
+    <script src="progress-ui.js?v=20261202-shared-selection"></script>
     <link rel="stylesheet" href="workspace-ui.css?v=20260918">
     <script src="workspace-ui.js?v=20260930-layout-compact"></script>
     <script src="subject-icons.js?v=20260930-compact"></script>
     <script src="teacher-profiles.js?v=20261017-readable"></script>
     <script src="school-icons.js?v=20260930"></script>
     <script src="calendar-core.js?v=20261104-prior-makeup"></script>
+    <script src="selection-ui.js?v=20261202-shared-selection"></script>
     <link rel="stylesheet" href="calendar-workspace.css?v=20261106-paper">
-    <script src="calendar-workspace.js?v=20261202-planner-records"></script>
-    <script src="temporary-lessons.js?v=20261017-actions"></script>
-    <script src="calendar-dialogs.js?v=20261027-next-progress"></script>
+    <script src="calendar-workspace.js?v=20261202-shared-selection"></script>
+    <script src="temporary-lessons.js?v=20261202-shared-selection"></script>
+    <script src="calendar-dialogs.js?v=20261202-shared-selection"></script>
     <link rel="stylesheet" href="financial-sources.css?v=20260930-funds">
     <script src="financial-sources.js?v=20261027-draft-financial"></script>
     <script src="progress-actions.js?v=20261027-draft-financial"></script>
@@ -4366,7 +4367,8 @@
     <script src="history-pdf.js?v=20261021"></script>
     <script src="monthly-history.js?v=20261107-calendars"></script>
     <link rel="stylesheet" href="forecast-planner.css?v=20261202-planner-records">
-    <script src="forecast-planner.js?v=20261202-planner-records"></script>
+    <link rel="stylesheet" href="selection-ui.css?v=20261202-shared-selection">
+    <script src="forecast-planner.js?v=20261202-shared-selection"></script>
     <script src="notice-record-core.js?v=20261202-planner-records"></script>
     <script src="notice-records.js?v=20261202-planner-records"></script>
 </body>

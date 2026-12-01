@@ -1,0 +1,68 @@
+/* One teal selection language for calculation modes and draft dialogs. */
+.calendar-app input[data-calendar-label][hidden]{display:none!important}
+.fee-date-field{min-width:0}
+.fee-date-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fee-date-panel{grid-column:1/-1;margin:0;min-width:0}
+.fee-date-field>.fee-date-panel{margin-top:10px}
+:is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .fee-date-trigger{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:64px;padding:10px 12px;border:1px solid var(--planner-line);border-radius:10px;background:var(--work-paper);color:var(--planner-deep);text-align:left}
+:is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .fee-date-trigger[aria-expanded=true]{background:var(--planner-soft);border-color:#83a89c}
+.fee-month-navigation{display:flex;align-items:center;gap:8px;min-width:0}
+.fee-month-navigation strong{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+:is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .fee-month-arrow{display:grid;place-items:center;width:32px;min-width:32px;min-height:34px;padding:4px;border:0;border-radius:7px;background:transparent;color:var(--planner-teal)}
+.fee-month-arrow svg{width:18px;height:18px}
+:is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .planner-close{min-height:34px;border:0;border-radius:7px;background:transparent;color:var(--planner-muted);padding:6px 8px;font-size:12px}
+:is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .fee-date-grid .planner-day{min-width:0;min-height:38px;padding:5px 0;border:0;border-radius:7px;background:transparent;color:var(--work-ink);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+:is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .fee-date-grid .in-range{background:#edf4f1}
+:is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .fee-date-grid .range-edge{background:var(--planner-teal);color:#fff;font-weight:700}
+:is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .fee-date-grid button:hover:not(:disabled),:is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .fee-month-arrow:hover:not(:disabled){background:#d4e7e0;color:var(--planner-deep)}
+:is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .fee-date-grid button:disabled,:is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .fee-month-arrow:disabled{opacity:.4;cursor:not-allowed}
+.fee-lesson-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;min-width:0}
+.fee-course-title{font-size:13px;font-weight:700;margin:18px 0 9px;color:var(--work-ink)}
+.fee-course-choice{grid-column:1/-1;min-width:0}
+.fee-cutoff-controls{display:grid;gap:8px;margin-top:12px}
+.fee-cutoff-controls>button{justify-self:end}
+#calendarBatch{grid-template-columns:100px 140px minmax(0,1fr)}
+#calendarBatch .fee-course-title{margin-top:0}
+:is(#controlColumn,#calendarBatch,#temporaryLessonDialog) .fee-lesson-card{display:grid;align-content:start;gap:5px;width:100%;min-width:0;padding:12px;text-align:left;white-space:normal;border:1px solid var(--planner-line);border-radius:12px;background:var(--work-paper);color:var(--work-ink);line-height:1.6}
+:is(#controlColumn,#calendarBatch,#temporaryLessonDialog) .fee-lesson-card[aria-pressed=true]{background:var(--planner-soft);border-color:#83a89c}
+:is(#controlColumn,#calendarBatch,#temporaryLessonDialog) .fee-lesson-card:hover:not(:disabled){background:#edf4f1}
+.fee-lesson-card .planner-template-teacher,.fee-lesson-card .planner-template-source{overflow-wrap:anywhere}
+.fee-lesson-card .planner-template-facts strong{white-space:nowrap}
+.fee-lesson-card:disabled{opacity:.5;cursor:wait}
+#temporaryCourseCards{max-height:260px;overflow:auto;padding:3px;margin:-3px;scrollbar-width:thin;scrollbar-color:#a8c3b9 transparent}
+#temporaryHistoryStatus:empty{display:none}
+#temporaryLessonDialog .temporary-scope-options label:has(input:checked){background:var(--planner-soft);color:var(--planner-deep)}
+#temporaryWeekdays button[aria-pressed=true]{background:var(--planner-teal);border-color:var(--planner-teal)}
+#temporaryLessonDialog .temporary-range:has(#temporaryUntilField[hidden]){grid-template-columns:minmax(0,1fr)}
+#calendarLessonDialog #lessonEditDateField{margin-bottom:18px}
+:is(#temporaryLessonDialog,#calendarLessonDialog) .temporary-footer{position:sticky;bottom:-26px;z-index:1;margin-top:16px;padding:12px 0 4px;border-top:1px solid var(--planner-line);background:var(--work-paper)}
+.draft-dialog .lesson-edit-course{background:var(--planner-soft);border:1px solid var(--planner-line);border-radius:12px;padding:14px;margin:0 0 16px;color:var(--planner-deep)}
+.draft-dialog .lesson-edit-course span{color:var(--planner-muted)}
+#nextMonthRows .next-pattern{border:1px solid var(--planner-line);border-radius:12px;background:var(--work-paper);margin-top:8px;padding:12px}
+#nextMonthRows .next-pattern:has(input:checked){background:var(--planner-soft);border-color:#83a89c}
+.calendar-app :is(.next-pattern,.temporary-scope-options) input{accent-color:var(--planner-teal)}
+.calendar-app :is(.next-pattern,.temporary-scope-options):has(input:focus-visible){outline:2px solid var(--planner-teal);outline-offset:3px}
+#sourceTools .source-candidate{border:1px solid var(--planner-line);border-radius:12px;padding:12px;margin:8px 0;background:var(--work-paper)}
+#sourceTools .source-candidate.source-candidate-active{background:var(--planner-soft);border-color:#83a89c}
+#sourceTools .source-candidate-grid{padding:2px;margin:-2px}
+#sourceTools .source-date-picker{padding:10px;background:var(--work-paper);border:1px solid var(--planner-line);border-radius:12px}
+#sourceTools .source-date-grid label span{display:grid;place-items:center;min-height:36px;border:0;border-radius:7px;background:transparent;color:var(--work-ink)}
+#sourceTools .source-date-grid input:checked+span{background:var(--planner-teal);color:#fff}
+#sourceTools .source-date-grid input:focus-visible+span{outline:2px solid var(--planner-teal);outline-offset:2px}
+#sourceTools .source-weekdays button[aria-pressed=true]{background:var(--planner-teal)!important;color:#fff!important;border-color:var(--planner-teal)!important}
+#controlColumn :is(.auto-row,.select-row){border:1px solid var(--planner-line);border-radius:12px;margin:8px 0;padding:0 10px;background:var(--work-paper)}
+#controlColumn :is(.auto-row,.select-row).condition-selected{background:var(--planner-soft);border-color:#83a89c}
+#controlColumn .condition-fields{padding:10px 0 14px}
+#controlColumn .first-reg-row{border-color:var(--planner-line);border-radius:12px;background:var(--work-paper)}
+#controlColumn .first-reg-row .first-weekday:checked+label{background:var(--planner-teal);border-color:var(--planner-teal);color:#fff}
+#controlColumn .first-reg-row .bg-rose-50{background:var(--planner-soft);border-color:var(--planner-line);color:var(--planner-deep)}
+@media(max-width:600px){
+ .fee-lesson-choices{grid-template-columns:minmax(0,1fr)}
+ #temporaryCourseCards{max-height:230px}
+ #calendarBatch{grid-template-columns:1fr 1fr}
+ #calendarDiff{grid-column:1/-1}
+ .fee-month-navigation{gap:4px}
+ :is(#controlColumn,.draft-dialog,#temporaryLessonDialog) .fee-date-grid .planner-day{min-height:40px}
+ #calendarLessonDialog .temporary-footer{flex-wrap:wrap}
+ :is(#temporaryLessonDialog,#calendarLessonDialog) .temporary-footer{bottom:-20px}
+}

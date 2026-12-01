@@ -144,7 +144,7 @@ function renderProgressDates() {
         const date=progressMonth()+'-'+String(day).padStart(2,'0'), button=document.createElement('button');
         const occupied=template && progressState.snapshot.lessons.some(r=>ProgressCore.blocksForecast(r,template,date));
         const selected=!!template && progressState.manual.some(r=>r.date===date&&(r.templateId===template.id||template.aliases?.includes(r.templateId)));
-        button.type='button';button.className='ui-button';button.textContent=String(day);button.dataset.weekday=ProgressCore.dayOfWeek(date);
+        button.type='button';button.className='ui-button';button.textContent=String(day);button.dataset.weekday=ProgressCore.dayOfWeek(date);button.dataset.date=date;
         button.setAttribute('aria-label',`${date} 예상 수업${occupied?' · 입력 수업 있음':''}`);button.setAttribute('aria-pressed',String(selected));
         button.disabled=!template || (date<progressState.cutoff || (date===progressState.cutoff && progressState.rangeExplicit!==true)) || date>progressState.endDate || !!occupied;
         button.onclick=()=>toggleProgressDate(date);host.append(button);

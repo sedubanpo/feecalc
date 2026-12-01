@@ -57,7 +57,7 @@
           <section id="sourceTools" class="source-tools"><div><strong>지난달 수업 가져오기</strong><span>학생을 찾으면 지난달 수업을 자동으로 보여 줍니다. 이번 달 요일이나 날짜를 선택해 적용하세요.</span></div><button type="button" id="loadSource">다시 불러오기</button><p id="sourceStatus" role="status"></p><div id="sourceCandidates" hidden></div></section>
           <div class="calendar-toolbar"><label>과목 표시<select id="calendarSubject"><option>전체</option></select></label><div id="weekdaySelect" aria-label="요일별 날짜 선택"></div><button type="button" id="clearCalendarSelection">날짜 선택 해제</button><button type="button" id="globalExcludeDays">선택 날짜 전체 휴강</button><button type="button" id="restoreGlobalDays">선택 날짜 휴강 해제</button></div>
           <div class="calendar-body"><div class="calendar-center"><img class="work-watermark" src="${logo}" alt="" aria-hidden="true"><div class="calendar-weekdays">${['일','월','화','수','목','금','토'].map(d=>`<span>${d}</span>`).join('')}</div><div id="workCalendar" class="work-calendar"></div></div><aside id="dayDetail" class="day-detail"></aside></div>
-          <div id="calendarBatch" class="calendar-batch"><label>적용할 수업 조건<select id="calendarTemplate"></select></label><label>시수<input id="calendarHours" type="number" min="0" step="0.25"></label><label>단가<input id="calendarRate" type="number" min="0" step="any"></label><span id="calendarDiff" role="status"></span><div><button type="button" id="applyCalendar" class="primary">선택 날짜에 적용</button><button type="button" id="removeCalendar">선택 수업 제외</button></div></div>
+          <div id="calendarBatch" class="calendar-batch"><label hidden>적용할 수업 조건<select id="calendarTemplate"></select></label><section class="fee-course-choice"><h3 class="fee-course-title">적용할 수업 조건</h3><div id="calendarTemplateCards" class="fee-lesson-choices" role="group" aria-label="적용할 수업 조건"></div></section><label>시수<input id="calendarHours" type="number" min="0" step="0.25"></label><label>단가<input id="calendarRate" type="number" min="0" step="any"></label><span id="calendarDiff" role="status"></span><div><button type="button" id="applyCalendar" class="primary">선택 날짜에 적용</button><button type="button" id="removeCalendar">선택 수업 제외</button></div></div>
           <p class="calendar-help">날짜의 체크 상자는 여러 날짜 선택, 날짜 제목은 당일 내역 확인입니다. 수업을 누르면 해당 조건을 선택합니다.</p>`;
         controls.after(work);
         const optionFields=document.createElement('div');optionFields.id='workOptionFields';
@@ -145,11 +145,13 @@
                 const name=row.querySelector('.sub-name').value||'새 수업 조건',hours=getBillableDuration(row,name,0),rate=row.querySelector('.sub-rate').value;
                 heading.innerHTML=`<div>${subjectIcon(C.info(name).subject)}${esc(name)}<span>${hours}시간 · ${rate===''?'단가 미확인':money(Number(rate))}</span></div>`;
                 heading.setAttribute('aria-expanded',String(row.classList.contains('condition-expanded')));
+                row.classList.toggle('condition-selected',currentTab===mode&&i===selectedRow);
             });
         }
         el('tabNavRow').querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',String(b.id==='btn-'+currentTab)));
     }
     function renderWork(){
+        FeeSelectionUI.syncCutoff();
         const lessons=activeLessons(),rows=['auto','select'].includes(currentTab)?readRows():[];
         const editable=['auto','select'].includes(currentTab),subjects=[...new Set(lessons.map(r=>r.subject))];
         if(!subjects.includes(selectedSubject))selectedSubject='전체';
@@ -159,6 +161,7 @@
         el('viewNotice').textContent=currentTab==='timetable'?'시간표 미리보기':'안내서 검토';el('undoCalendar').disabled=!undo.length;
         el('calendarBatch').hidden=!editable;el('sourceTools').hidden=!editable;el('weekdaySelect').hidden=!editable;
         el('calendarTemplate').innerHTML=rows.map((r,i)=>`<option value="${i}" ${selectedRow===i?'selected':''}>${esc(r.name||'미분류 수업')} · ${r.hours}h · ${r.rateKnown?money(r.rate):'단가 미확인'}</option>`).join('');
+        FeeSelectionUI.renderCards(el('calendarTemplateCards'),rows.map((r,i)=>({id:i,...C.info(r.name),hours:r.hours,amount:r.rateKnown?r.rate:null,unit:r.rateMode==='perHour'?'시간당':'회당',source:currentTab==='auto'?'요일 고정 수업':'날짜 선택 수업',selected:selectedRow===i,onSelect:()=>{selectedExtraId=null;selectedRow=i;updateBatch();renderWork();decorateConditions();}})));
         const host=el('workCalendar');host.replaceChildren();
         for(let i=0;i<C.weekday(month(),1);i++){const b=document.createElement('div');b.className='calendar-day outside';host.append(b);}
         for(let day=1;day<=C.daysInMonth(month());day++){
@@ -197,11 +200,15 @@
             const result=progressResult(),raw=[...result.actual,...result.predicted].find(r=>r.id===id);
             const temporary=(progressState.temporary||[]).find(r=>r.id===id);
             if(terms){
-                const patch={id,...((progressState.edits||[]).find(r=>r.id===id)?.movedDate?{movedDate:raw.date}:{}),minutes:Math.round(terms.hours*60),amount:['absence','free'].includes(terms.kind)?0:terms.rate,start:terms.start,end:terms.end,kind:terms.kind||raw.kind};
+                const date=terms.date||raw.date;
+                if(!ProgressCore.validDate(date)||date.slice(0,7)!==month())throw Error('선택한 월 안에서 수업 날짜를 선택해 주세요.');
+                const patch={id,...(!temporary&&(date!==raw.date||(progressState.edits||[]).find(r=>r.id===id)?.movedDate)?{movedDate:date}:{}),minutes:Math.round(terms.hours*60),amount:['absence','free'].includes(terms.kind)?0:terms.rate,start:terms.start,end:terms.end,kind:terms.kind||raw.kind};
                 ProgressCore.validateEdits([patch]);
-                if(temporary){const next={...temporary,...patch};ProgressCore.validateTemporary([next],month());if([...result.actual,...result.predicted].some(r=>r.id!==id&&ProgressCore.overlaps(r,next)))throw Error('같은 수업의 시간이 겹칩니다.');}
+                const next={...raw,...patch,date};
+                if(temporary)ProgressCore.validateTemporary([next],month());
+                if((temporary||date!==raw.date)&&[...result.actual,...result.predicted].some(r=>r.id!==id&&ProgressCore.overlaps(r,next)))throw Error('같은 수업의 시간이 겹칩니다.');
                 saveUndo();
-                if(temporary)Object.assign(temporary,patch);
+                if(temporary)Object.assign(temporary,patch,{date});
                 else progressState.edits=[...(progressState.edits||[]).filter(r=>r.id!==id),patch];
             }else{
                 saveUndo();

@@ -8,12 +8,14 @@
     dialog.innerHTML=`<form id="temporaryLessonForm" novalidate>
       <div class="temporary-heading"><div><h2 id="temporaryTitle">임시 수업 추가</h2><p id="temporaryContext"></p></div><button type="button" class="temporary-close" aria-label="임시 수업 창 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
       <p class="temporary-intro">현재 계산에만 반영됩니다. 인트라넷에 등록되지는 않습니다.</p>
-      <label class="temporary-field">수업 선택<select id="temporaryCourse"></select></label>
+      <label hidden>수업 선택<select id="temporaryCourse"></select></label>
+      <h3 class="fee-course-title">추가할 수업</h3><div id="temporaryCourseCards" class="fee-lesson-choices" role="group" aria-label="임시 수업 선택"></div>
       <p id="temporaryHistoryStatus" class="ui-help" role="status"></p>
       <div class="temporary-custom"><label class="temporary-field">과목·수업 유형<input id="temporaryName" maxlength="120" placeholder="예: 수학-개별정규"></label><label class="temporary-field">강사<input id="temporaryTeacher" maxlength="60" placeholder="강사 이름"></label></div>
       <div class="temporary-terms"><label class="temporary-field">시작 시각<input id="temporaryStart" type="time" value="16:00"></label><label class="temporary-field">수업 시간<input id="temporaryHours" type="number" min="0.25" max="24" step="0.25" value="2"><span>시간</span></label><label class="temporary-field">회당 수강료<input id="temporaryAmount" type="number" min="0" max="10000000000" step="any" placeholder="금액 입력"><span>원</span></label></div>
       <fieldset class="temporary-scope"><legend>언제 진행하나요?</legend><div class="temporary-scope-options"><label><input type="radio" name="temporaryScope" value="date" checked> 이 날짜만</label><label><input type="radio" name="temporaryScope" value="repeat"> 요일 반복</label></div></fieldset>
-      <div id="temporaryRepeat" hidden><div class="temporary-range"><label class="temporary-field">시작일<input id="temporaryFrom" type="date"></label><label class="temporary-field">종료일<input id="temporaryUntil" type="date"></label></div><div id="temporaryWeekdays" role="group" aria-label="임시 수업 반복 요일">${weekdays.map((d,i)=>`<button type="button" data-weekday="${i}" aria-label="${d}요일 임시 수업" aria-pressed="false">${d}</button>`).join('')}</div></div>
+      <div class="temporary-range fee-date-pair"><div class="fee-date-field"><input id="temporaryFrom" type="date" data-calendar-label="수업 날짜"></div><div id="temporaryUntilField" class="fee-date-field" hidden><input id="temporaryUntil" type="date" data-calendar-label="종료일"></div></div>
+      <div id="temporaryRepeat" hidden><div id="temporaryWeekdays" role="group" aria-label="임시 수업 반복 요일">${weekdays.map((d,i)=>`<button type="button" data-weekday="${i}" aria-label="${d}요일 임시 수업" aria-pressed="false">${d}</button>`).join('')}</div></div>
       <div class="temporary-preview"><strong id="temporaryPreview"></strong><p id="temporaryDates"></p><p id="temporarySkipped"></p></div><p id="temporaryError" role="alert" hidden></p>
       <div class="temporary-footer"><button type="button" id="temporaryCancel">취소</button><button type="submit" id="temporaryConfirm" class="primary">수업 추가</button></div>
     </form>`;
@@ -54,6 +56,13 @@
     }
     function preview(){
         el('temporaryRepeat').hidden=scope()!=='repeat';
+        el('temporaryUntilField').hidden=scope()!=='repeat';
+        if(scope()!=='repeat')FeeSelectionUI.mountDate(el('temporaryUntil')).close();
+        el('temporaryFrom').dataset.calendarLabel=scope()==='repeat'?'시작일':'수업 날짜';
+        el('temporaryUntil').min=el('temporaryFrom').value||progressMonth()+'-01';
+        FeeSelectionUI.mountDates(dialog);
+        const from=el('temporaryFrom').value;
+        el('temporaryContext').textContent=`${getCurrentStudentName()||'학생 선택'} · ${Number(from.slice(5,7))}월 ${Number(from.slice(8))}일${scope()==='repeat'?'부터 반복':` (${weekdays[ProgressCore.dayOfWeek(from)]})`}`;
         const custom=el('temporaryCourse').value==='custom';dialog.querySelector('.temporary-custom').hidden=!custom;
         el('temporaryError').hidden=true;el('temporarySkipped').textContent='';el('temporaryDates').textContent='';
         try{
@@ -68,9 +77,17 @@
         const row=courses[Number(el('temporaryCourse').value)];
         if(row){el('temporaryStart').value=row.start||'16:00';el('temporaryHours').value=(row.minutes||row.forecastMinutes||120)/60;el('temporaryAmount').value=row.amount??row.forecastAmount??'';}
         else{el('temporaryAmount').value='';el('temporaryName').value='';el('temporaryTeacher').value='';}
-        preview();
+        renderCourseCards();preview();
+    }
+    function renderCourseCards(){
+        const select=el('temporaryCourse');
+        FeeSelectionUI.renderCards(el('temporaryCourseCards'),[
+            ...courses.map((row,index)=>({id:index,...FeeCalendarCore.info(row.className,row.teacher),time:row.start&&row.end?row.start+'–'+row.end:'',hours:row.minutes===null?null:row.minutes/60,amount:row.amount,source:(row.sourceMonth||row.date.slice(0,7)).replace('-','년 ')+'월 기준',selected:select.value===String(index),onSelect:()=>{select.value=String(index);selectCourse();}})),
+            {id:'custom',subject:'새 수업 직접 입력',source:'과목·강사·시간·금액을 직접 지정합니다.',selected:select.value==='custom',onSelect:()=>{select.value='custom';selectCourse();}}
+        ]);
     }
     el('temporaryCourse').onchange=selectCourse;
+    el('temporaryFrom').addEventListener('change',()=>{if(el('temporaryFrom').value>el('temporaryUntil').value)el('temporaryUntil').value=el('temporaryFrom').value;});
     dialog.addEventListener('input',preview);dialog.addEventListener('change',preview);
     el('temporaryWeekdays').querySelectorAll('button').forEach(b=>b.onclick=()=>{b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'));preview();});
     el('temporaryLessonForm').onsubmit=e=>{
@@ -79,7 +96,7 @@
             const {row,dates}=plan();if(!dates.length)return;
             const additions=dates.map(date=>({...row,date,id:'local:'+crypto.randomUUID()}));
             const next=ProgressCore.validateTemporary([...(progressState.temporary||[]),...additions],progressMonth());
-            FeeCalendar.remember();progressState.temporary=next;progressStatus=`임시 수업 ${dates.length}회를 현재 계산에 추가했습니다.`;close();renderProgress();FeeCalendar.commit();queueMicrotask(()=>el('workCalendar').querySelector(`[data-day="${focusDay}"] .calendar-add-lesson`)?.focus());
+            focusDay=Number(dates[0].slice(8));FeeCalendar.focusDay(focusDay);FeeCalendar.remember();progressState.temporary=next;progressStatus=`임시 수업 ${dates.length}회를 현재 계산에 추가했습니다.`;close();renderProgress();FeeCalendar.commit();queueMicrotask(()=>el('workCalendar').querySelector(`[data-day="${focusDay}"] .calendar-add-lesson`)?.focus());
         }catch(error){el('temporaryError').textContent=error.message;el('temporaryError').hidden=false;}
     };
     function courseGroup(label,rows,offset){
@@ -110,6 +127,7 @@
             const rows=ProgressCore.basisTemplates({snapshot:previous,cutoff:ProgressCore.monthEnd(previous.month)});
             el('temporaryCourse').lastElementChild.insertAdjacentHTML('beforebegin',courseGroup(previous.month+' 지난달 수업',rows,courses.length));
             courses.push(...rows);
+            renderCourseCards();
             status.textContent=rows.length?'':'지난달에 선택할 수 있는 수업이 없습니다.';
         }catch{
             if(active())status.textContent='지난달 수업을 불러오지 못했습니다. 창을 다시 열어 재시도하세요.';
@@ -135,7 +153,7 @@
         el('temporaryFrom').value=date;el('temporaryUntil').value=ProgressCore.monthEnd(progressMonth());
         el('temporaryWeekdays').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.weekday)===ProgressCore.dayOfWeek(date))));
         const selected=el('progressTemplate').value,index=courses.findIndex(r=>r.id===selected);if(index>=0)el('temporaryCourse').value=String(index);
-        selectCourse();dialog.showModal();el('temporaryCourse').focus();
+        selectCourse();dialog.showModal();el('temporaryCourseCards').querySelector('[aria-pressed="true"]')?.focus();
         const sequence=++opening;
         if(progressBound())appendPreviousCourses(progressState.snapshot,sequence);
     }
