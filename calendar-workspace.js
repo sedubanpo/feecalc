@@ -9,6 +9,7 @@
     const month=()=>`${el('targetYear').value}-${String(el('targetMonth').value).padStart(2,'0')}`;
     const priorMonth=()=>{const d=new Date(Number(el('targetYear').value),Number(el('targetMonth').value)-2,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;};
     const rowList=()=>[...document.querySelectorAll(currentTab==='auto'?'#autoList .auto-row':'#selectList .select-row')];
+    let selectedLessonId='';
     let view='work',lastMode='auto',selectedRow=0,selectedSubject='전체',selectedDays=new Set(),detailDay=1,selectedExtraId=null,undo=[],applying=false,queued=false;
     let options={layout:'compact',showComparison:false,cancelAsAttendance:false,hideNoticeCalendar:false,hideBalanceExplanation:false,hideNoticeTeachers:false,hideNoticeTimes:false,hideNoticeDurations:false,previous:null,source:null,placements:[],timetableSource:null};
     const originalReceiptHead=document.querySelector('.receipt-fee-table thead').innerHTML;
@@ -167,7 +168,7 @@
             const head=document.createElement('div');head.className='calendar-day-head';const title=document.createElement('button');title.type='button';title.textContent=day;title.setAttribute('aria-label',`${day}일 수업 내역`);title.onclick=()=>{detailDay=day;renderDay(lessons);};head.append(title);
             if(currentTab==='progress'){const add=document.createElement('button');add.type='button';add.className='calendar-add-lesson';add.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';add.setAttribute('aria-label',`${day}일 임시 수업 추가`);add.onclick=()=>window.TemporaryLessons?.open(day);head.append(add);}
             if(editable){const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=selectedDays.has(day);box.setAttribute('aria-label',`${day}일 날짜 선택`);box.onchange=()=>{selectedExtraId=null;if(box.checked)selectedDays.add(day);else selectedDays.delete(day);cell.classList.toggle('selected-date',box.checked);updateDiff();};label.append(box);head.append(label);}cell.append(head);if(excludedDates.has(day))cell.insertAdjacentHTML('beforeend','<span class="global-holiday">전체 휴강</span>');
-            for(const r of lessons.filter(r=>r.day===day&&(selectedSubject==='전체'||r.subject===selectedSubject))){const b=document.createElement('button');b.type='button';b.dataset.lessonId=r.id;b.className=`calendar-event ${getSubjectColorClass(r.subject,false,false)}${r.row===selectedRow&&editable?' active-condition':''}`;b.innerHTML=`<strong>${subjectIcon(r.subject)}${esc(r.subject)}${r.teacher?' · '+esc(r.teacher):''}</strong><span>${esc(r.start&&r.end?`${r.start}–${r.end}`:r.hours+'시간')}${r.status==='예정'?'':' · '+esc(r.status)}</span>${currentTab==='timetable'?'':`<small class="${tone(r.amount)}">${signed(r.amount)}</small>${discountNote(r)}`}`;b.onclick=()=>{detailDay=day;if(editable){selectedExtraId=null;selectedRow=r.row;updateBatch();}renderWork();if(editable||currentTab==='progress')window.CalendarLessonEditor?.open(r.id);};cell.append(b);}host.append(cell);
+            for(const r of lessons.filter(r=>r.day===day&&(selectedSubject==='전체'||r.subject===selectedSubject))){const b=document.createElement('button');b.type='button';b.dataset.lessonId=r.id;b.className=`calendar-event ${getSubjectColorClass(r.subject,false,false)}${r.row===selectedRow&&editable?' active-condition':''}${r.id===selectedLessonId?' selected-lesson':''}`;b.setAttribute('aria-pressed',String(r.id===selectedLessonId));b.innerHTML=`<strong>${subjectIcon(r.subject)}${esc(r.subject)}${r.teacher?' · '+esc(r.teacher):''}</strong><span>${esc(r.start&&r.end?`${r.start}–${r.end}`:r.hours+'시간')}${r.status==='예정'?'':' · '+esc(r.status)}</span>${currentTab==='timetable'?'':`<small class="${tone(r.amount)}">${signed(r.amount)}</small>${discountNote(r)}`}`;b.onclick=()=>{selectedLessonId=r.id;detailDay=day;if(editable){selectedExtraId=null;selectedRow=r.row;updateBatch();}renderWork();if(editable||currentTab==='progress')window.CalendarLessonEditor?.open(r.id);};cell.append(b);}host.append(cell);
         }
         el('calendarWorkspace').querySelector('.calendar-help').textContent=currentTab==='progress'?'날짜의 빈 공간이나 + 버튼을 누르면 임시 수업을 추가합니다. 수업을 누르면 해당 회차를 수정하거나 삭제합니다.':'날짜의 체크 상자는 여러 날짜 선택, 날짜 제목은 당일 내역 확인입니다. 수업을 누르면 해당 회차를 수정하거나 삭제합니다.';
         el('globalExcludeDays').hidden=!editable;el('restoreGlobalDays').hidden=!editable;renderDay(lessons);updateDiff();window.ProgressActions?.decorate();
@@ -567,6 +568,7 @@
         const target=sourceTarget||el('captureArea');
         const frame=document.createElement('iframe');
         const context=JSON.stringify(collectCalculatorState()),outputEpoch=staffAuthEpoch;
+        const record=!sourceTarget&&currentTab!=='timetable'?window.FeeNoticeRecords?.capture():null;
         const outputButtons=[...document.querySelectorAll('.output-actions button,[data-prior-export]')].map(button=>({button,disabled:button.disabled}));
         outputButtons.forEach(({button})=>button.disabled=true);
         try{
@@ -629,6 +631,7 @@
             let copied=false;if(action==='copy'){try{if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')throw Error();await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);copied=true;}catch{el('imageOutputStatus').textContent='이미지 복사가 제한되어 파일 저장으로 전환합니다.';}}
             if(!copied){const a=document.createElement('a');a.href=url;a.download=`${getCurrentStudentName().replace(/[^\w가-힣-]/g,'_')||'학생'}_${sourceTarget?.dataset.month||month()}_${currentTab==='timetable'?'시간표':'수강료안내서'}.png`;a.click();}
             el('imageOutputStatus').textContent=copied?'이미지를 복사했습니다.':'파일 저장을 요청했습니다. 다운로드가 막히면 생성 이미지 열기를 사용하세요.';
+            if(record)await FeeNoticeRecords.save(record);
         }catch(error){el('imageOutputStatus').textContent=error.message||'출력 실패 · 입력을 유지했습니다. 다시 시도하세요.';}
         finally{frame.remove();outputPending=false;outputButtons.forEach(({button,disabled})=>button.disabled=disabled);refresh();}
     }

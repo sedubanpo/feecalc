@@ -26,13 +26,13 @@ progressPanel.id = 'tab-progress'; progressPanel.className = 'hidden progress-pa
 progressPanel.setAttribute('aria-label','진행형 계산');
 progressPanel.innerHTML = `
  <h3>인트라넷 수업으로 계산</h3>
- <p class="ui-help">선택한 학생·월의 저장된 수업을 읽어옵니다. 인트라넷 원본은 변경하지 않습니다.</p>
+ <p class="ui-help">입력된 수업을 확인하고, 남은 수업을 계획하세요.</p>
  <button type="button" id="progressFetch" class="ui-button primary" onclick="loadProgressLessons()">인트라넷 수업 불러오기</button>
  <p id="progressStatus" role="status" class="ui-help"></p>
  <div id="progressControls" hidden>
   <button type="button" id="progressBasisFetch" class="ui-button" onclick="loadProgressLessons({preserveForecast:true,withBasis:true})">이번 달·지난달 기준 수업 불러오기</button>
   <p id="progressBasisStatus" class="ui-help"></p>
-  <fieldset class="progress-method"><legend>남은 수업 계산 방식</legend>
+  <fieldset class="progress-method"><legend>수업 추가 방식</legend>
    <label><input type="radio" name="progressMode" value="auto" checked onchange="setProgressMode(this.value)"> 남은 요일 자동 계산</label>
    <label><input type="radio" name="progressMode" value="manual" onchange="setProgressMode(this.value)"> 날짜 직접 추가</label>
   </fieldset>
@@ -41,7 +41,7 @@ progressPanel.innerHTML = `
    <label class="progress-field">예상 종료일<input id="progressEnd" type="date" onchange="setProgressEnd(this.value)"></label>
   </div>
   <p id="progressCoverage" class="ui-help"></p>
-  <p class="ui-help">기간을 직접 지정하면 시작일과 종료일을 모두 포함합니다. 자동 기준일은 마지막 입력 수업일 다음 날부터 예상합니다. 보강·보충은 실제 수업료에만 포함하고 자동 반복하지 않습니다. 실제 수업과 중복되는 예상 수업은 제외합니다. 기간을 직접 변경하면 임시·이어받은 수업에도 적용됩니다. 실제 입력 수업은 모두 유지됩니다.</p>
+  <details class="progress-rules"><summary>예상 수업 계산 기준</summary><p class="ui-help">직접 지정한 기간은 시작일과 종료일을 모두 포함합니다. 자동 기준은 마지막 입력 수업일 다음 날입니다. 보강·보충은 자동 반복하지 않으며, 입력된 수업과 겹치는 예상 수업은 제외합니다. 기간 변경은 임시·이어받은 수업에도 적용됩니다. 실제 입력 수업과 인트라넷 원본은 변경하지 않습니다.</p></details>
   <p id="progressMakeupNotice" class="ui-help" hidden></p>
   <div id="progressManual" hidden>
    <label class="progress-field">추가할 기준 수업<select id="progressTemplate" aria-describedby="progressTemplateInfo"></select></label>
@@ -97,7 +97,7 @@ async function loadProgressLessons(options={}) {
         progressState={snapshot,basis,rangeExplicit:options.preserveForecast&&previous?.rangeExplicit===true || emptyMonth&&!keepDraft,planned:options.preserveForecast?(previous?.planned||[]):[],mode:emptyMonth&&!keepDraft?'manual':progressState.mode,cutoff,endDate:savedEnd<cutoff?cutoff:savedEnd,excluded:options.preserveForecast?(previous?.excluded || []):[],manual:options.preserveForecast?(previous?.manual || []):[],temporary:options.preserveForecast?(previous?.temporary || []):[],edits:options.preserveForecast?(previous?.edits || []):[],removedActual:options.preserveForecast?(previous?.removedActual || []):[]};
         progressVerified=true;
         document.dispatchEvent(new CustomEvent('feecalc-progress-loaded',{detail:{studentId:student.id,month}}));
-        progressStatus=snapshot.lessons.length ? `최신 수업 ${snapshot.lessons.length}건을 확인했습니다. 마지막 수업일 ${snapshot.lessons.map(r=>r.date).sort().at(-1)}.` : progressState.planned?.length?'선택한 월에 입력 수업이 없습니다. 이어받은 예정 수업은 달력에서 이동·수정할 수 있습니다.':basis[0]?.lessons.length?`${month}에 입력 수업이 없어 ${basis[0].month} 수업 ${basis[0].lessons.length}건을 불러왔습니다. 아래에서 기준 수업과 적용할 날짜를 선택하세요.`:`${month}과 ${ProgressCore.previousMonth(month)} 모두 입력 수업이 없습니다. 달력의 + 버튼으로 임시 수업을 추가하세요.`;
+        progressStatus=snapshot.lessons.length ? `최신 수업 ${snapshot.lessons.length}건을 확인했습니다. 마지막 수업일 ${snapshot.lessons.map(r=>r.date).sort().at(-1)}.` : progressState.planned?.length?'선택한 월에 입력 수업이 없습니다. 이어받은 예정 수업은 달력에서 이동·수정할 수 있습니다.':basis[0]?.lessons.length?`${month} 입력 수업 없음 · ${basis[0].month} 기준 수업 ${basis[0].lessons.length}건을 불러왔습니다.`:`${month}과 ${ProgressCore.previousMonth(month)} 모두 입력 수업이 없습니다. 달력의 + 버튼으로 임시 수업을 추가하세요.`;
     } catch(error) {
         if (request===progressRequest && epoch===staffAuthEpoch) progressStatus=`${error.message} 다시 불러오기로 재시도하세요.${progressBound()?' 기존에 불러온 데이터는 유지됩니다.':''}`;
     } finally { if(request===progressRequest){progressLoading=false;renderProgress();} }
@@ -130,6 +130,7 @@ function removeProgressPrediction(id) {
 }
 function restoreProgressForecast() { progressState.excluded=[]; renderProgress(); }
 function renderProgressDates() {
+    const focusedDate=document.activeElement?.closest?.('#progressDates button')?.getAttribute('aria-label');
     const host=progressEl('progressDates'); host.replaceChildren();
     if(!progressBound()) return;
     host.setAttribute('aria-label',progressMonth()+' 예상 수업 추가 날짜');
@@ -149,6 +150,8 @@ function renderProgressDates() {
         button.onclick=()=>toggleProgressDate(date);host.append(button);
     }
     for(let i=0;i<(7-(ProgressCore.dayOfWeek(progressMonth()+'-01')+ProgressCore.daysInMonth(progressMonth()))%7)%7;i++)blank();
+    window.FeePlanner?.render();
+    if(focusedDate)[...host.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===focusedDate)?.focus();
 }
 function progressLessonList(host,rows,editable) {
     host.replaceChildren();
@@ -185,7 +188,7 @@ function renderProgress() {
         progressEl('progressCoverage').textContent=`조회본 마지막 수업일 ${result.actual.map(r=>r.date).sort().at(-1)||'없음'} · ${result.actual.length}건${progressVerified?' · 최신 조회 완료':' · 최신 확인 필요'}${result.automaticForecastEnded?' · 지난달 자동 예상 제외 (직접 추가·임시 수업은 유지)':''}`;
         document.querySelectorAll('input[name="progressMode"]').forEach(el=>{el.checked=el.value===progressState.mode;});
         progressEl('progressBasisFetch').disabled=progressLoading;
-        progressEl('progressBasisStatus').textContent=progressState.basis?.length?`${progressState.basis[0].month} 수업 ${progressState.basis[0].lessons.length}건을 기준으로 불러왔습니다. 시간·금액을 확인한 뒤 ${progressMonth()}에 적용할 날짜를 선택하세요. 선택한 수업만 예상 금액에 포함됩니다.`:'기준 수업은 조회한 이번 달 기록입니다. 월 초에는 지난달 수업도 불러올 수 있습니다.';
+        progressEl('progressBasisStatus').textContent=progressState.basis?.length?`${progressState.basis[0].month} 기준 · ${progressState.mode==='manual'?'선택한 날짜의 수업을':'반복 요일 수업을'} ${progressMonth()} 예상 금액에 반영합니다.`:'기준 수업은 조회한 이번 달 기록입니다. 월 초에는 지난달 수업도 불러올 수 있습니다.';
         progressEl('progressManual').hidden=progressState.mode!=='manual';progressEl('progressRestore').hidden=progressState.mode!=='auto';
         progressEl('progressRestore').disabled=!progressState.excluded.length;
         const makeupNotice=progressEl('progressMakeupNotice');
@@ -202,6 +205,7 @@ function renderProgress() {
     } else {
         for(const id of ['progressActual','progressPredicted','progressSummary','progressTemplate','progressDates'])progressEl(id).replaceChildren();
     }
+    window.FeePlanner?.render();
     renderProgressReceipt(result,bound);
     updateServerSaveModeUi();
 }

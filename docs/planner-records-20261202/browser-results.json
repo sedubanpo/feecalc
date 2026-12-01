@@ -1,0 +1,29 @@
+{
+  "results": [
+    {
+      "name": "custom range calendar, keyboard and template cards retain correct amounts",
+      "result": "pass"
+    },
+    {
+      "name": "copy text saves once; rapid repeated clicks and display changes do not duplicate",
+      "result": "pass"
+    },
+    {
+      "name": "reload checks server content; same total with another date creates a new version",
+      "result": "pass"
+    },
+    {
+      "name": "real PNG download and clipboard use the same deduplicated record",
+      "result": "pass"
+    },
+    {
+      "name": "failed save is visible and retry saves the exact tuition once",
+      "result": "pass"
+    },
+    {
+      "name": "failed existing-record lookup blocks an unsafe duplicate and stale context does not save",
+      "result": "pass"
+    }
+  ],
+  "errors": []
+}

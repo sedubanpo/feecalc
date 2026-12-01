@@ -1940,10 +1940,19 @@
         }
         async function copyGeneratedText() {
             const copyText = document.getElementById('generatedTextArea');
-            copyText.select();
-            copyText.setSelectionRange(0, copyText.value.length);
-            try { await navigator.clipboard.writeText(copyText.value); alert('텍스트가 복사되었습니다.'); }
-            catch { alert('자동 복사를 사용할 수 없습니다. 선택된 문자를 Ctrl+C 또는 ⌘C로 복사해 주세요.'); }
+            const record = window.FeeNoticeRecords?.capture();
+            window.FeeNoticeRecords?.status('안내 문자를 복사하고 있습니다.');
+            let status = document.getElementById('messageCopyStatus');
+            if (!status) { status = document.createElement('p'); status.id = 'messageCopyStatus'; status.setAttribute('role','status'); copyText.after(status); }
+            try {
+                await navigator.clipboard.writeText(copyText.value);
+                status.textContent = '안내 문자를 복사했습니다.';
+                if (record) await FeeNoticeRecords.save(record);
+            } catch {
+                copyText.select(); copyText.setSelectionRange(0, copyText.value.length);
+                status.textContent = '자동 복사를 사용할 수 없습니다. 선택된 문자를 Ctrl+C 또는 ⌘C로 복사한 뒤 새 기록을 저장해 주세요.';
+                window.FeeNoticeRecords?.status('자동 복사가 완료되지 않아 기록은 저장하지 않았습니다.');
+            }
         }
         function pastePaymentFromClipboard() { if (!navigator.clipboard || !navigator.clipboard.readText) { alert('브라우저에서 클립보드 읽기를 지원하지 않습니다. 직접 붙여넣기 해주세요.'); return; } navigator.clipboard.readText().then(text => { document.getElementById('paymentPasteInput').value = text; }).catch(() => alert('클립보드 읽기에 실패했습니다. 직접 붙여넣기 해주세요.')); }
         function extractTeacherName(text) { const parenthesisMatch = text.match(/\(([^)]+)\)/); if (parenthesisMatch) return parenthesisMatch[1]; const parts = text.split('-'); for(let p of parts) if(p.trim().toUpperCase().endsWith('T')) return p.trim(); return ''; }
@@ -4054,8 +4063,8 @@
             }
             scheduleStudentMemoWidgetRefresh(0);
         }
-        async function saveServerRecord(mode = 'insert') {
-            if (serverSavePending) return;
+        async function saveServerRecord(mode = 'insert', options = {}) {
+            if (serverSavePending) return {error:'다른 기록을 저장하고 있습니다. 잠시 후 다시 시도해 주세요.'};
             if (!isServerConfigured()) {
                 setServerRecordStatus('서버 기록을 저장하려면 직원 계정으로 로그인해 주세요.', 'warning');
                 return;
@@ -4066,15 +4075,29 @@
                 setServerRecordStatus('덮어쓸 저장본이 없습니다. 먼저 저장본을 불러오거나 새 기록 저장을 사용해 주세요.', 'warning');
                 return;
             }
-            const payload = collectCalculatorState();
-            const totalText = document.getElementById('dispTotal')?.innerText || '0원';
+            const payload = options.snapshot || collectCalculatorState();
+            const totalText = options.totalText || document.getElementById('dispTotal')?.innerText || '0원';
             const savedRecordId = currentLoadedRecordId;
+            if (options.expectedEpoch !== undefined && options.expectedEpoch !== authEpoch) return {error:'로그인 상태가 바뀌었습니다.'};
+            const contentKey = window.FeeNoticeRecordCore?.content(payload,totalText,ProgressCore,progressToday());
+            const sameContext = () => authEpoch === staffAuthEpoch && (!contentKey || contentKey === FeeNoticeRecordCore.content(collectCalculatorState(),document.getElementById('dispTotal')?.innerText || '0원',ProgressCore,progressToday()));
             serverSavePending = true;
             document.querySelectorAll('[onclick^="saveServerRecord("]').forEach(button => { button.disabled = true; button.setAttribute('aria-busy', 'true'); });
             try {
                 setServerRecordStatus(shouldUpdate ? '현재 저장본을 덮어쓰는 중입니다.' : '새 기록을 서버에 저장 중입니다.', 'info');
                 const client = getSupabaseClient();
 
+                if (!shouldUpdate && window.FeeNoticeRecordCore) {
+                    const existing = await FeeNoticeRecordCore.findEquivalent({payload,total:totalText,client,map:mapRecordRow,core:ProgressCore,today:progressToday(),check:()=>{if(!sameContext())throw Error('저장 중 계산 내용이나 로그인 상태가 바뀌었습니다. 다시 저장해 주세요.');}});
+                    if (existing) {
+                        currentLoadedRecordId=existing.recordId;
+                        memoPayloadCache[existing.recordId]=payload;
+                        if(typeof markCalculatorSaved==='function')markCalculatorSaved(payload);
+                        setServerRecordStatus('같은 수강료 내역이 이미 저장되어 있어 중복 저장하지 않았습니다.','success');
+                        renderServerRecordList();
+                        return {recordId:existing.recordId,duplicate:true};
+                    }
+                }
                 // Shared prices are saved explicitly, not as a side effect of saving a student.
                 const settingsSaved = true;
                 if (authEpoch !== staffAuthEpoch) return;
@@ -4094,9 +4117,11 @@
                 const mapped = mapRecordRow(Array.isArray(data) ? (data[0] || {}) : (data || {}));
                 if (authEpoch !== staffAuthEpoch) return;
                 if (!mapped.recordId) throw new Error('서버에서 저장 결과를 확인하지 못했습니다. 기록 목록을 확인하고 다시 시도해 주세요.');
-                currentLoadedRecordId = mapped.recordId || '';
-                if (currentLoadedRecordId) memoPayloadCache[currentLoadedRecordId] = payload;
-                if (typeof markCalculatorSaved === 'function') markCalculatorSaved(payload);
+                memoPayloadCache[mapped.recordId] = payload;
+                if(sameContext()){
+                    currentLoadedRecordId = mapped.recordId;
+                    if (typeof markCalculatorSaved === 'function') markCalculatorSaved(payload);
+                }
                 updateServerSaveModeUi();
                 const doneMessage = shouldUpdate
                     ? `덮어쓰기 완료: ${formatSavedAt(mapped.savedAt)} 저장본을 갱신했습니다.`
@@ -4105,14 +4130,16 @@
                 if (authEpoch !== staffAuthEpoch) return;
                 setServerRecordStatus(settingsSaved ? doneMessage : doneMessage + ' 공통 설정은 저장하지 못했습니다. 다시 저장해 주세요.', settingsSaved ? 'success' : 'warning');
                 scheduleStudentMemoWidgetRefresh(0);
+                return {recordId:mapped.recordId,duplicate:false};
             } catch (error) {
-                if (authEpoch !== staffAuthEpoch) return;
+                if (authEpoch !== staffAuthEpoch) return {error:'로그인 상태가 바뀌었습니다.'};
                 const message = String(error.message || '');
                 if (shouldUpdate && (error.code === 'PGRST202' || message.includes('feecalc_update_record'))) {
                     setServerRecordStatus('기록을 덮어쓰지 못했습니다. 담당자에게 확인해 주세요.', 'error');
                 } else {
                     setServerRecordStatus(message || '서버 저장 중 오류가 발생했습니다.', 'error');
                 }
+                return {error:message || '서버 저장 중 오류가 발생했습니다.'};
             } finally {
                 serverSavePending = false;
                 document.querySelectorAll('[onclick^="saveServerRecord("]').forEach(button => { button.disabled = false; button.removeAttribute('aria-busy'); });
@@ -4318,7 +4345,7 @@
     <script src="discount-core.js?v=20261013-discount"></script>
     <script src="record-history.js?v=20261025-versions"></script>
     <script src="progress-core.js?v=20261104-prior-makeup"></script>
-    <script src="progress-ui.js?v=20261202-empty-month-basis"></script>
+    <script src="progress-ui.js?v=20261202-planner-records"></script>
     <link rel="stylesheet" href="workspace-ui.css?v=20260918">
     <script src="workspace-ui.js?v=20260930-layout-compact"></script>
     <script src="subject-icons.js?v=20260930-compact"></script>
@@ -4326,7 +4353,7 @@
     <script src="school-icons.js?v=20260930"></script>
     <script src="calendar-core.js?v=20261104-prior-makeup"></script>
     <link rel="stylesheet" href="calendar-workspace.css?v=20261106-paper">
-    <script src="calendar-workspace.js?v=20261106-paper"></script>
+    <script src="calendar-workspace.js?v=20261202-planner-records"></script>
     <script src="temporary-lessons.js?v=20261017-actions"></script>
     <script src="calendar-dialogs.js?v=20261027-next-progress"></script>
     <link rel="stylesheet" href="financial-sources.css?v=20260930-funds">
@@ -4338,5 +4365,9 @@
     <script src="monthly-history-core.js?v=20261107-paper"></script>
     <script src="history-pdf.js?v=20261021"></script>
     <script src="monthly-history.js?v=20261107-calendars"></script>
+    <link rel="stylesheet" href="forecast-planner.css?v=20261202-planner-records">
+    <script src="forecast-planner.js?v=20261202-planner-records"></script>
+    <script src="notice-record-core.js?v=20261202-planner-records"></script>
+    <script src="notice-records.js?v=20261202-planner-records"></script>
 </body>
 </html>
