@@ -52,7 +52,7 @@ test('legacy and modern class names share compact details without repeating teac
  assert.equal(group.variants.size,1);assert.equal([...group.variants.values()][0].type,'1:1');assert.equal([...group.variants.values()][0].count,2);assert.equal(group.total,440000);
 });
 test('month invalidation settles before the first fetch request token',async()=>{
- const context=vm.createContext({document:{dispatchEvent:()=>{}},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},FeeDiscount:require('../discount-core.js'),progressRequest:0,progressLoading:false,progressStatus:'',staffAuthEpoch:1,progressState:{mode:'auto'},matchedStudent:()=>({id:'qa'}),progressMonth:()=>'2026-10',isServerConfigured:()=>true,progressBound:()=>false,progressToday:()=>'2026-09-16',ProgressCore:{preserveSessionDraft:x=>x,validMonth:()=>true,validateSnapshot:x=>x,defaultCutoff:()=> '2026-10-01',monthEnd:()=> '2026-10-31'},getSupabaseClient:()=>({rpc:async()=>({data:{studentId:'qa',month:'2026-10',lessons:[]}})})});
+ const context=vm.createContext({document:{dispatchEvent:()=>{}},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},FeeDiscount:require('../discount-core.js'),progressRequest:0,progressLoading:false,progressStatus:'',staffAuthEpoch:1,progressState:{mode:'auto'},matchedStudent:()=>({id:'qa'}),progressMonth:()=>'2026-10',isServerConfigured:()=>true,progressBound:()=>false,progressToday:()=>'2026-09-16',ProgressCore:require('../progress-core.js'),getSupabaseClient:()=>({rpc:async(_,p)=>({data:{studentId:'qa',month:p.p_month,lessons:[]}})})});
  let first=true;context.renderProgress=()=>{if(first){first=false;context.progressRequest++;context.progressLoading=false;}};
  vm.runInContext(source.slice(source.indexOf('async function loadProgressLessons'),source.indexOf('function setProgressMode')),context);
  await context.loadProgressLessons();assert.equal(context.progressState.snapshot.month,'2026-10');assert.equal(context.progressLoading,false);assert.match(context.progressStatus,/입력 수업이 없습니다/);
@@ -78,4 +78,32 @@ test('explicit date edits keep the end unless cutoff passes it',()=>{
  vm.runInContext(source.slice(source.indexOf('function setProgressCutoff'),source.indexOf('function toggleProgressDate')),context);
  context.setProgressCutoff('2026-10-26');assert.equal(context.progressState.endDate,'2026-10-31');assert.equal(context.progressState.rangeExplicit,true);
  context.setProgressEnd('2026-10-28');context.setProgressCutoff('2026-10-29');assert.equal(context.progressState.endDate,'2026-10-29');
+});
+
+function emptyMonthContext(rpc,month='2026-12') {
+ const core=require('../progress-core.js');
+ const c=vm.createContext({document:{dispatchEvent:()=>{}},CustomEvent:class{},ProgressCore:core,progressRequest:0,progressLoading:false,progressVerified:false,progressStatus:'',staffAuthEpoch:1,progressState:{mode:'auto'},matchedStudent:()=>({id:'qa'}),progressMonth:()=>month,isServerConfigured:()=>true,progressBound:()=>false,progressToday:()=>month+'-02',renderProgress:()=>{},getSupabaseClient:()=>({rpc})});
+ vm.runInContext(source.slice(source.indexOf('async function loadProgressLessons'),source.indexOf('function setProgressMode')),c);return c;
+}
+const priorLesson={id:'prior',date:'2026-11-30',className:'영어-개별-검증',teacher:'검증',start:'18:00',end:'21:00',minutes:180,amount:87500,kind:'regular'};
+test('empty month automatically loads prior templates, opens manual dates including day one, and charges only selected dates',async()=>{
+ const calls=[],c=emptyMonthContext(async(_,p)=>{calls.push(p.p_month);return {data:{studentId:'qa',month:p.p_month,lessons:p.p_month==='2026-11'?[priorLesson]:[]}};});
+ await c.loadProgressLessons();assert.deepEqual(calls,['2026-12','2026-11']);assert.equal(c.progressVerified,true);assert.equal(c.progressState.mode,'manual');assert.equal(c.progressState.rangeExplicit,true);
+ let result=c.ProgressCore.calculate(c.progressState,'2026-12-02');assert.equal(result.actual.length,0);assert.equal(result.predictedAmount,0);assert.equal(result.templates.length,1);
+ c.progressState.manual.push({templateId:result.templates[0].id,date:'2026-12-01'});result=c.ProgressCore.calculate(c.progressState,'2026-12-02');assert.equal(result.predictedAmount,87500);assert.equal(result.predicted[0].date,'2026-12-01');assert.equal(c.progressState.basis[0].lessons[0].date,'2026-11-30');
+});
+test('nonempty month does not fetch prior month automatically',async()=>{
+ const calls=[],c=emptyMonthContext(async(_,p)=>{calls.push(p.p_month);return {data:{studentId:'qa',month:p.p_month,lessons:[{...priorLesson,date:'2026-12-01'}]}};});
+ await c.loadProgressLessons();assert.deepEqual(calls,['2026-12']);assert.equal(c.progressState.mode,'auto');
+});
+test('empty January fetches December and reports both empty months',async()=>{
+ const calls=[],c=emptyMonthContext(async(_,p)=>{calls.push(p.p_month);return {data:{studentId:'qa',month:p.p_month,lessons:[]}};},'2027-01');
+ await c.loadProgressLessons();assert.deepEqual(calls,['2027-01','2026-12']);assert.equal(c.progressVerified,true);assert.match(c.progressStatus,/모두 입력 수업이 없습니다/);
+});
+for(const problem of ['network','identity','stale'])test(`fallback ${problem} cannot approve or replace current draft`,async()=>{
+ let c;c=emptyMonthContext(async(_,p)=>{if(p.p_month==='2026-12')return {data:{studentId:'qa',month:p.p_month,lessons:[]}};
+ if(problem==='network')return {error:{message:'조회 실패'}};
+ if(problem==='stale'){c.progressRequest++;c.progressLoading=false;}
+ return {data:{studentId:problem==='identity'?'other':'qa',month:p.p_month,lessons:[priorLesson]}};});
+ await c.loadProgressLessons();assert.equal(c.progressVerified,false);assert.equal(c.progressState.snapshot,undefined);
 });

@@ -44,7 +44,8 @@ progressPanel.innerHTML = `
   <p class="ui-help">기간을 직접 지정하면 시작일과 종료일을 모두 포함합니다. 자동 기준일은 마지막 입력 수업일 다음 날부터 예상합니다. 보강·보충은 실제 수업료에만 포함하고 자동 반복하지 않습니다. 실제 수업과 중복되는 예상 수업은 제외합니다. 기간을 직접 변경하면 임시·이어받은 수업에도 적용됩니다. 실제 입력 수업은 모두 유지됩니다.</p>
   <p id="progressMakeupNotice" class="ui-help" hidden></p>
   <div id="progressManual" hidden>
-   <label class="progress-field">추가할 기준 수업<select id="progressTemplate"></select></label>
+   <label class="progress-field">추가할 기준 수업<select id="progressTemplate" aria-describedby="progressTemplateInfo"></select></label>
+   <p id="progressTemplateInfo" class="ui-help"></p>
    <p class="ui-help">아래 날짜를 누르면 기준 수업이 추가됩니다. 다시 누르면 취소됩니다.</p>
    <div id="progressDates" class="progress-dates" aria-label="예상 수업 추가 날짜"></div>
   </div>
@@ -68,7 +69,7 @@ async function loadProgressLessons(options={}) {
     const request=++progressRequest, epoch=staffAuthEpoch;
     progressLoading=true; progressVerified=false; progressStatus='인트라넷 수업을 불러오고 있습니다.'; renderProgress();
     try {
-        const withBasis=options.withBasis || !!previous?.basis?.length;
+        let withBasis=options.withBasis || !!previous?.basis?.length;
         const requests=[getSupabaseClient().rpc('feecalc_progress',{p_student_id:student.id,p_month:month})];
         if(withBasis)requests.push(getSupabaseClient().rpc('feecalc_progress',{p_student_id:student.id,p_month:ProgressCore.previousMonth(month)}));
         const responses=await Promise.all(requests);
@@ -77,15 +78,26 @@ async function loadProgressLessons(options={}) {
         if (error) throw Error(error.message || '수업 조회에 실패했습니다.');
         const snapshot=ProgressCore.preserveSessionDraft(ProgressCore.validateSnapshot(data),options.preserveForecast?previous:null);
         if (snapshot.studentId!==student.id || snapshot.month!==month) throw Error('학생·월 정보가 맞지 않습니다. 다시 조회해 주세요.');
+        // An empty target month still needs usable lesson templates. Keep the
+        // previous month's attendance separate from this month's actuals.
+        if(!snapshot.lessons.length && !withBasis){
+            progressStatus=`${month}에 입력 수업이 없어 ${ProgressCore.previousMonth(month)} 수업을 조회하고 있습니다.`;
+            renderProgress();
+            responses.push(await getSupabaseClient().rpc('feecalc_progress',{p_student_id:student.id,p_month:ProgressCore.previousMonth(month)}));
+            if(request!==progressRequest || epoch!==staffAuthEpoch || matchedStudent()?.id!==student.id || progressMonth()!==month)return;
+            withBasis=true;
+        }
         if(withBasis && responses[1].error)throw Error(responses[1].error.message || '지난달 기준 수업 조회에 실패했습니다.');
         const basis=withBasis?ProgressCore.validateBasis([responses[1].data],snapshot).map(s=>ProgressCore.preserveSessionDraft(s,options.preserveForecast?previous:null)):[];
         const latest=ProgressCore.defaultCutoff(snapshot,progressToday());
         const cutoff=options.preserveForecast && (previous?.rangeExplicit===true || previous?.cutoff>latest) ? previous.cutoff : latest;
         const savedEnd=previous?.endDate || ProgressCore.monthEnd(snapshot.month);
-        progressState={snapshot,basis,rangeExplicit:options.preserveForecast&&previous?.rangeExplicit===true,planned:options.preserveForecast?(previous?.planned||[]):[],mode:progressState.mode,cutoff,endDate:savedEnd<cutoff?cutoff:savedEnd,excluded:options.preserveForecast?(previous?.excluded || []):[],manual:options.preserveForecast?(previous?.manual || []):[],temporary:options.preserveForecast?(previous?.temporary || []):[],edits:options.preserveForecast?(previous?.edits || []):[],removedActual:options.preserveForecast?(previous?.removedActual || []):[]};
+        const emptyMonth=!snapshot.lessons.length;
+        const keepDraft=options.preserveForecast && previous && (previous.planned?.length || previous.manual?.length || previous.temporary?.length || previous.edits?.length || previous.excluded?.length || previous.rangeExplicit);
+        progressState={snapshot,basis,rangeExplicit:options.preserveForecast&&previous?.rangeExplicit===true || emptyMonth&&!keepDraft,planned:options.preserveForecast?(previous?.planned||[]):[],mode:emptyMonth&&!keepDraft?'manual':progressState.mode,cutoff,endDate:savedEnd<cutoff?cutoff:savedEnd,excluded:options.preserveForecast?(previous?.excluded || []):[],manual:options.preserveForecast?(previous?.manual || []):[],temporary:options.preserveForecast?(previous?.temporary || []):[],edits:options.preserveForecast?(previous?.edits || []):[],removedActual:options.preserveForecast?(previous?.removedActual || []):[]};
         progressVerified=true;
         document.dispatchEvent(new CustomEvent('feecalc-progress-loaded',{detail:{studentId:student.id,month}}));
-        progressStatus=snapshot.lessons.length ? `최신 수업 ${snapshot.lessons.length}건을 확인했습니다. 마지막 수업일 ${snapshot.lessons.map(r=>r.date).sort().at(-1)}.` : progressState.planned?.length?'선택한 월에 입력 수업이 없습니다. 이어받은 예정 수업은 달력에서 이동·수정할 수 있습니다.':'선택한 월에 입력 수업이 없습니다. 이번 달·지난달 기준 수업을 불러오거나 임시 수업을 추가하세요.';
+        progressStatus=snapshot.lessons.length ? `최신 수업 ${snapshot.lessons.length}건을 확인했습니다. 마지막 수업일 ${snapshot.lessons.map(r=>r.date).sort().at(-1)}.` : progressState.planned?.length?'선택한 월에 입력 수업이 없습니다. 이어받은 예정 수업은 달력에서 이동·수정할 수 있습니다.':basis[0]?.lessons.length?`${month}에 입력 수업이 없어 ${basis[0].month} 수업 ${basis[0].lessons.length}건을 불러왔습니다. 아래에서 기준 수업과 적용할 날짜를 선택하세요.`:`${month}과 ${ProgressCore.previousMonth(month)} 모두 입력 수업이 없습니다. 달력의 + 버튼으로 임시 수업을 추가하세요.`;
     } catch(error) {
         if (request===progressRequest && epoch===staffAuthEpoch) progressStatus=`${error.message} 다시 불러오기로 재시도하세요.${progressBound()?' 기존에 불러온 데이터는 유지됩니다.':''}`;
     } finally { if(request===progressRequest){progressLoading=false;renderProgress();} }
@@ -126,6 +138,7 @@ function renderProgressDates() {
     const blank=()=>{const cell=document.createElement('span');cell.className='progress-calendar-blank';cell.setAttribute('aria-hidden','true');host.append(cell);};
     for(let i=0;i<ProgressCore.dayOfWeek(progressMonth()+'-01');i++)blank();
     const template=progressResult().templates.find(r=>r.id===progressEl('progressTemplate').value);
+    progressEl('progressTemplateInfo').textContent=template?`${template.sourceMonth||template.date.slice(0,7)} 기준 · ${template.start}–${template.end} · 회당 ${progressMoney(template.amount)}`:'';
     for(let day=1;day<=ProgressCore.daysInMonth(progressMonth());day++) {
         const date=progressMonth()+'-'+String(day).padStart(2,'0'), button=document.createElement('button');
         const occupied=template && progressState.snapshot.lessons.some(r=>ProgressCore.blocksForecast(r,template,date));
@@ -172,14 +185,14 @@ function renderProgress() {
         progressEl('progressCoverage').textContent=`조회본 마지막 수업일 ${result.actual.map(r=>r.date).sort().at(-1)||'없음'} · ${result.actual.length}건${progressVerified?' · 최신 조회 완료':' · 최신 확인 필요'}${result.automaticForecastEnded?' · 지난달 자동 예상 제외 (직접 추가·임시 수업은 유지)':''}`;
         document.querySelectorAll('input[name="progressMode"]').forEach(el=>{el.checked=el.value===progressState.mode;});
         progressEl('progressBasisFetch').disabled=progressLoading;
-        progressEl('progressBasisStatus').textContent=progressState.basis?.length?`${progressState.basis[0].month} · ${progressMonth()} 수업을 추가 기준으로 사용합니다. 지난달 수업은 자동 청구하지 않으며, 시간·금액을 확인하고 날짜를 선택하세요.`:'기준 수업은 조회한 이번 달 기록입니다. 월 초에는 지난달 수업도 불러올 수 있습니다.';
+        progressEl('progressBasisStatus').textContent=progressState.basis?.length?`${progressState.basis[0].month} 수업 ${progressState.basis[0].lessons.length}건을 기준으로 불러왔습니다. 시간·금액을 확인한 뒤 ${progressMonth()}에 적용할 날짜를 선택하세요. 선택한 수업만 예상 금액에 포함됩니다.`:'기준 수업은 조회한 이번 달 기록입니다. 월 초에는 지난달 수업도 불러올 수 있습니다.';
         progressEl('progressManual').hidden=progressState.mode!=='manual';progressEl('progressRestore').hidden=progressState.mode!=='auto';
         progressEl('progressRestore').disabled=!progressState.excluded.length;
         const makeupNotice=progressEl('progressMakeupNotice');
         makeupNotice.hidden=progressState.mode==='manual'||!result.excludedMakeupCount;
         makeupNotice.textContent=`보강·보충 ${result.excludedMakeupCount||0}건은 정규 요일의 반복 기준에서 제외했습니다. 입력된 수업 내역과 금액은 유지합니다.`;
         const select=progressEl('progressTemplate'),previous=select.value;select.replaceChildren();
-        result.templates.forEach(r=>{const option=document.createElement('option');option.value=r.id;option.textContent=`${r.className} · ${r.teacher} · ${r.minutes===null?'시간 확인 필요':r.minutes/60+'시간'} · ${r.date.slice(5)} ${r.start}`;select.append(option);});
+        result.templates.forEach(r=>{const option=document.createElement('option');option.value=r.id;option.textContent=`${r.className} · ${r.teacher} · ${r.minutes===null?'시간 확인 필요':r.minutes/60+'시간'} · ${r.sourceMonth||r.date.slice(0,7)} 기준 · ${r.start} · ${progressMoney(r.amount)}`;select.append(option);});
         const retained=result.templates.find(r=>r.id===previous||r.aliases?.includes(previous));if(retained)select.value=retained.id;
         if(!result.templates.length){const option=document.createElement('option');option.textContent='반복할 출석 수업이 없습니다.';select.append(option);}
         renderProgressDates();
