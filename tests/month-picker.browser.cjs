@@ -114,7 +114,7 @@ const root=path.resolve(__dirname,'..'),out=process.env.EVIDENCE_ROOT||'/tmp/fee
   await page.locator('#mhParent').click();assert.equal(await page.locator('#mhPreview').isVisible(),true);
   await history.getByRole('button',{name:'조회 월 다음 달',exact:true}).click();assert.equal(await page.locator('#mhPreview').isVisible(),false);await waitHistory('2026-12');assert.deepEqual(await monthRows(),['2026-10','2026-11','2026-12']);
   const count=await page.evaluate(()=>qaHistoryRequests.length);await choose(history,'2026-12');assert.equal(await page.evaluate(()=>qaHistoryRequests.length),count);
-  await page.locator('#mhParent').click();await page.locator('#mhRange').selectOption('2026-10_2026-12');
+  await page.locator('#mhParent').click();await page.locator('.mh-range-card:has(input[value="2026-10_2026-12"])').click();
   await page.locator('#mhRangeCopy').click();assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/2026-10 ~ 2026-12/);
   assert.equal(await page.locator('#mhPages .mh-paper').count(),1);assert.deepEqual(await page.locator('#mhPages .mh-parent-calendar h3').allTextContents(),['2026년 10월 수업 달력','2026년 11월 수업 달력','2026년 12월 수업 달력']);
  });

@@ -18,8 +18,48 @@ body.monthly-history-active #workspaceGrid{display:none!important}
 
 #monthlyHistory .mh-flow button[aria-pressed=true]{background:#d4e7dc;box-shadow:inset 0 0 0 2px #749b83;color:#173e2d}.mh-selected-context{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:-8px 0 18px;font-size:14px}.mh-selected-context span{font-size:11px;color:#526777}
 
-.mh-range-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:16px 0}
-.mh-range-tools select{max-width:100%;padding:7px;border:1px solid #bdcacc;border-radius:6px}
+.mh-range-tools{display:grid;gap:16px;max-width:1000px;margin:20px auto 16px}
+.mh-range-field{min-width:0;margin:0;padding:0;border:0}
+.mh-range-field legend{margin:0 0 10px;padding:0;font-size:14px;font-weight:700;color:var(--planner-deep)}
+.mh-range-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mh-range-card{position:relative;display:flex;flex-direction:column;gap:4px;min-width:0;padding:14px;border:1px solid var(--planner-line);border-radius:12px;background:var(--work-paper,#fffefa);color:var(--planner-deep);cursor:pointer}
+#monthlyHistory .mh-range-input{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:0;border:0;opacity:0;clip-path:inset(50%)}
+.mh-range-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--planner-muted)}
+.mh-range-card>strong{font-size:19px;font-weight:700;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.mh-range-year{font-size:12px;color:var(--planner-muted);font-variant-numeric:tabular-nums}
+.mh-range-check{display:grid;place-items:center;width:22px;height:22px;flex-shrink:0;border:1px solid var(--planner-line);border-radius:50%;background:var(--work-paper,#fffefa)}
+.mh-range-check svg{width:16px;height:16px;visibility:hidden}
+.mh-range-card:has(input:checked){border-color:#83a89c;background:var(--planner-soft)}
+.mh-range-card:has(input:checked) .mh-range-check{border-color:var(--planner-teal);background:var(--planner-teal);color:#fff}
+.mh-range-card:has(input:checked) .mh-range-check svg{visibility:visible}
+.mh-range-card:has(input:focus-visible){outline:2px solid var(--planner-teal);outline-offset:3px}
+.mh-range-card:has(input:disabled){cursor:default}
+.mh-range-card:has(input[data-blocked=true]){background:#f0f3f2;border-style:dashed}
+.mh-range-unavailable{margin-top:3px;font-size:11px;color:var(--planner-muted);line-height:1.6}
+.mh-range-cards[aria-busy=true]{opacity:.65}
+.mh-range-output{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.mh-range-summary{display:flex;align-items:center;gap:12px;min-width:0;color:var(--planner-deep)}
+.mh-range-summary>svg{width:25px;height:25px;flex-shrink:0;color:var(--planner-teal)}
+.mh-range-summary strong{display:block;font-size:17px;font-weight:700;line-height:1.6;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.mh-range-summary span{display:block;margin-top:2px;font-size:12px;color:var(--planner-muted)}
+.mh-range-actions{display:flex;flex-wrap:wrap;gap:8px;flex-shrink:0}
+#monthlyHistory .mh-range-actions button{min-height:44px;background:var(--work-paper,#fffefa);border-color:var(--planner-line);color:var(--planner-deep)}
+#monthlyHistory .mh-range-actions button:disabled{opacity:.5;cursor:wait}
+#mhRangeCopyStatus{margin:0;font-size:12px;line-height:1.7;color:var(--planner-deep)}
+#mhRangeCopyStatus:empty{display:none}
+@media(hover:hover){.mh-range-card:has(input:not(:disabled)):hover{background:#edf4f1}.mh-range-card:has(input:checked):hover{background:var(--planner-soft)}}
+@media(max-width:760px){
+ .mh-range-tools{gap:16px}
+ .mh-range-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .mh-range-card{padding:12px}
+ .mh-range-card>strong{font-size:18px}
+ .mh-range-output{align-items:stretch;flex-direction:column;gap:12px}
+ .mh-range-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #monthlyHistory .mh-range-actions button{padding:10px 6px;font-size:12px}
+ .mh-preview-heading{gap:12px;align-items:flex-start}
+ .mh-preview-heading h2{font-size:19px}
+ #monthlyHistory #mhClosePreview{min-height:44px;flex-shrink:0}
+}
 .mh-comparison table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .mh-comparison :is(th,td){padding:10px 6px;text-align:right;border-bottom:1px solid #dce3e2}
 .mh-comparison th:first-child{text-align:left}

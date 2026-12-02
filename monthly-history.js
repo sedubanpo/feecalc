@@ -3,7 +3,7 @@
  const C=FeeMonthlyHistoryCore,$=id=>document.getElementById(id),esc=escapeHtml;
  const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3v4m14-4v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2m2 10 3 3 6-6"/></svg>';
  const host=document.createElement('section');host.id='monthlyHistory';host.hidden=true;host.setAttribute('aria-label','월별 수강료 히스토리');$('productHeader').after(host);
- host.innerHTML=`<div class="mh-toolbar"><div><h1>월별 수강료 히스토리</h1><p>수업 달력을 보며, 다음 달로 이어지는 금액을 함께 확인해요.</p></div><div class="mh-actions"><button type="button" id="mhParent">학부모용 보기</button><button type="button" id="mhImage">이미지 저장</button><button type="button" id="mhPdf">PDF 저장</button><button type="button" id="mhCopy">설명 복사</button><label class="mh-detail-toggle"><input type="checkbox" id="mhIncludeDetails"> 상세 근거 포함</label></div></div><div class="mh-query"><label>학생 찾기<input id="mhSearch" type="search" placeholder="학생 이름 검색" autocomplete="off"></label><label>학생 선택<select id="mhStudent"><option value="">학교·학년을 확인해 선택하세요</option></select></label><div class="mh-month-nav"><input type="hidden" id="mhMonth"><div id="historyMonthPicker"></div></div><button type="button" id="mhReload">새로고침</button></div><p id="mhStatus" role="status" aria-live="polite"></p><div id="mhBody"></div><section id="mhPreview" hidden aria-label="학부모 안내 미리보기"><div class="mh-preview-heading"><h2>학부모용 안내 미리보기</h2><button type="button" id="mhClosePreview">닫기</button></div><div class="mh-range-tools"><label>안내 기간 <select id="mhRange"></select></label><button type="button" id="mhRangeImage">이미지 저장</button><button type="button" id="mhRangePdf">PDF 저장</button><button type="button" id="mhRangeCopy">설명 복사</button><span id="mhRangeCopyStatus" role="status"></span></div><p>아래 문서만 출력됩니다. 실제 학생·월과 금액을 확인해 주세요.</p><div id="mhPages"></div></section>`;
+ host.innerHTML=`<div class="mh-toolbar"><div><h1>월별 수강료 히스토리</h1><p>수업 달력을 보며, 다음 달로 이어지는 금액을 함께 확인해요.</p></div><div class="mh-actions"><button type="button" id="mhParent">학부모용 보기</button><button type="button" id="mhImage">이미지 저장</button><button type="button" id="mhPdf">PDF 저장</button><button type="button" id="mhCopy">설명 복사</button><label class="mh-detail-toggle"><input type="checkbox" id="mhIncludeDetails"> 상세 근거 포함</label></div></div><div class="mh-query"><label>학생 찾기<input id="mhSearch" type="search" placeholder="학생 이름 검색" autocomplete="off"></label><label>학생 선택<select id="mhStudent"><option value="">학교·학년을 확인해 선택하세요</option></select></label><div class="mh-month-nav"><input type="hidden" id="mhMonth"><div id="historyMonthPicker"></div></div><button type="button" id="mhReload">새로고침</button></div><p id="mhStatus" role="status" aria-live="polite"></p><div id="mhBody"></div><section id="mhPreview" hidden aria-label="학부모 안내 미리보기"><div class="mh-preview-heading"><h2>학부모용 안내 미리보기</h2><button type="button" id="mhClosePreview">닫기</button></div><div class="mh-range-tools"><input type="hidden" id="mhRange"><fieldset class="mh-range-field"><legend>안내 기간</legend><div id="mhRangeCards" class="mh-range-cards"></div></fieldset><div class="mh-range-output"><div id="mhRangeSummary" class="mh-range-summary" role="status" aria-live="polite">${icon}<div><strong id="mhRangeSummaryTitle"></strong><span id="mhRangeSummaryHint"></span></div></div><div class="mh-range-actions" aria-describedby="mhRangeSummaryTitle"><button type="button" id="mhRangeImage">이미지 저장</button><button type="button" id="mhRangePdf">PDF 저장</button><button type="button" id="mhRangeCopy">설명 복사</button></div></div><p id="mhRangeCopyStatus" role="status" aria-live="polite"></p></div><p>아래 문서만 출력됩니다. 실제 학생·월과 금액을 확인해 주세요.</p><div id="mhPages"></div></section>`;
  let active=false,data=null,selectedMonth='',selectedGroup='',selectedDay='',epoch=0,busy=false,outputBusy=false,identity='',registrySignature='',renderKey='';
  const cache=new Map(),pending=new Map();
  const context=()=>`${staffAuthEpoch}|${$('mhStudent').value}|${$('mhMonth').value}`;
@@ -72,19 +72,47 @@
   const [start,end]=$('mhRange').value.split('_');
   return data.months.filter(r=>r.month>=start&&r.month<=end);
  }
+ const periodName=count=>['','한 달','두 달','세 달'][count];
+ const periodLabel=months=>{
+  const first=months[0].month,last=months.at(-1).month;
+  return FeeMonthPicker.format(first)+(first===last?'':' – '+(first.slice(0,4)===last.slice(0,4)?C.monthName(last):FeeMonthPicker.format(last)));
+ };
+ function syncRangeControls(){
+  const available=!!row()&&active;
+  for(const input of $('mhRangeCards').querySelectorAll('input')){
+   input.checked=input.value===$('mhRange').value;
+   input.disabled=outputBusy||input.dataset.blocked==='true'||!available;
+  }
+  for(const id of ['mhRangeImage','mhRangePdf','mhRangeCopy'])$(id).disabled=outputBusy||!available;
+  $('mhRangeCards').setAttribute('aria-busy',String(outputBusy));
+ }
+ function rangeSummary(){
+  const months=selectedRange()||[row()];
+  $('mhRangeSummaryTitle').textContent=periodLabel(months);
+  $('mhRangeSummaryHint').textContent=periodName(months.length)+' 안내 · 이 기간으로 저장·복사합니다.';
+  syncRangeControls();
+ }
  function rangeOptions(){
-  const select=$('mhRange');
-  select.replaceChildren(new Option(row().month+' 한 달',''));
-  const add=months=>{
-   const start=months[0].month,end=months.at(-1).month;
-   const label=months.length===3?'세 달':'두 달';
-   const option=new Option(`${start} ~ ${end} ${label} 비교 · 한 장`,start+'_'+end);
-   option.disabled=months.some(r=>r.closing===null||r.blockers.length);
-   if(option.disabled)option.text+=' · 확인 필요';
-   select.add(option);
-  };
-  data.months.slice(0,-1).forEach((_,i)=>add(data.months.slice(i,i+2)));
-  add(data.months);
+  $('mhRange').value='';
+  const choices=[[row()],...data.months.slice(0,-1).map((_,i)=>data.months.slice(i,i+2)),data.months];
+  $('mhRangeCards').replaceChildren(...choices.map((months,index)=>{
+   const first=months[0].month,last=months.at(-1).month,value=index?first+'_'+last:'',blocked=months.filter(r=>r.closing===null||r.blockers.length);
+   const label=document.createElement('label');label.className='mh-range-card';
+   const input=document.createElement('input');input.type='radio';input.name='history-notice-range';input.className='mh-range-input';input.value=value;input.checked=!index;input.dataset.blocked=String(!!blocked.length);
+   const year=first.slice(0,4)===last.slice(0,4)?first.slice(0,4)+'년':first.slice(0,4)+'년 → '+last.slice(0,4)+'년';
+   const title=C.monthName(first)+(first===last?'':' – '+C.monthName(last));
+   label.innerHTML=`<span class="mh-range-card-top"><span>${periodName(months.length)}</span><span class="mh-range-check" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m4 10 4 4 8-8"/></svg></span></span><strong>${title}</strong><span class="mh-range-year">${year}</span>${blocked.length?`<small class="mh-range-unavailable">${blocked.map(r=>C.monthName(r.month)).join('·')} 금액 확인 필요</small>`:''}`;
+   label.prepend(input);
+   input.onchange=()=>{
+    if(!input.checked||input.disabled||outputBusy||!data||renderKey!==context()||$('mhPreview').hidden)return;
+    $('mhRange').value=value;
+    const compare=months.length>1;
+    if(compare)$('mhIncludeDetails').checked=false;
+    $('mhIncludeDetails').disabled=compare;
+    preview(false);
+   };
+   return label;
+  }));
  }
  function carryDiagram(closingMonth,closing,opening,source,provisional=false){
   const next=C.monthName(C.shift(closingMonth,1));
@@ -135,10 +163,11 @@
   for(let i=0;i<r.receipts.length;i+=16)result.push(`<article class="mh-paper">${printHeader(r,'납부·환불 상세 근거')}${receiptsTable({...r,receipts:r.receipts.slice(i,i+16)})}${footer}</article>`);
   return result.map((html,i)=>html.replace('</footer>',` · ${i+1}/${result.length}</footer>`)).join('');
  }
- function preview(){if(!row()||buttons()[0].disabled)return;$('mhRangeCopyStatus').textContent='';if($('mhPreview').hidden)rangeOptions();$('mhPreview').hidden=false;$('mhPages').innerHTML=pages();$('mhPreview').scrollIntoView({behavior:'instant',block:'start'});}
+ function preview(scroll=true){if(!row()||buttons()[0].disabled)return;$('mhRangeCopyStatus').textContent='';if($('mhPreview').hidden)rangeOptions();$('mhPreview').hidden=false;rangeSummary();$('mhPages').innerHTML=pages();if(scroll)$('mhPreview').scrollIntoView({behavior:'instant',block:'start'});}
+ function outputStatus(message){$('mhStatus').textContent=message;if(!$('mhPreview').hidden)$('mhRangeCopyStatus').textContent=message;}
  async function exportPages(kind){
   if(outputBusy||!row()||buttons()[0].disabled)return;const token=epoch,key=renderKey,fingerprint=data.fingerprint,selected=selectedMonth,range=$('mhPreview').hidden?'':$('mhRange').value,details=$('mhIncludeDetails').checked;
-  outputBusy=true;buttons().forEach(b=>b.disabled=true);$('mhStatus').textContent='최신 자료를 확인하고 안내 문서를 만들고 있어요…';
+  outputBusy=true;syncRangeControls();buttons().forEach(b=>b.disabled=true);outputStatus('최신 자료를 확인하고 안내 문서를 만들고 있어요…');
   let exportHost;
   const guard=()=>{if(token!==epoch||!active||key!==context()||selected!==selectedMonth||range!==($('mhPreview').hidden?'':$('mhRange').value)||details!==$('mhIncludeDetails').checked||!isServerConfigured())throw Error('학생·월 또는 로그인 상태가 바뀌었습니다. 다시 출력해 주세요.');};
   try{
@@ -159,27 +188,23 @@
    if(kind==='pdf'){const pdf=await FeeHistoryPdf.create(canvases);guard();download(pdf,name+'.pdf');}else{
     const canvas=canvases[0];const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));guard();if(!blob)throw Error('이미지 생성에 실패했습니다.');download(blob,name+'.png');
    }
-   $('mhStatus').textContent='안내 파일을 저장했습니다. 학부모님께 전달하기 전에 내용을 확인해 주세요.';
-  }catch(e){$('mhStatus').textContent=e.message||'출력에 실패했습니다. 다시 시도해 주세요.';}
-  finally{exportHost?.remove();outputBusy=false;if(data&&active){const status=$('mhStatus').textContent;render();$('mhStatus').textContent=status;}}
+   outputStatus('안내 파일을 저장했습니다. 학부모님께 전달하기 전에 내용을 확인해 주세요.');
+  }catch(e){outputStatus(e.message||'출력에 실패했습니다. 다시 시도해 주세요.');}
+  finally{exportHost?.remove();outputBusy=false;syncRangeControls();if(data&&active){const status=$('mhStatus').textContent;render();$('mhStatus').textContent=status;}}
  }
  function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
  $('mhSearch').oninput=options;$('mhStudent').onchange=()=>load();$('mhMonth').onchange=()=>load();$('mhReload').onclick=()=>load(true);
- $('mhRange').onchange=()=>{
-  const compare=!!selectedRange();
-  if(compare)$('mhIncludeDetails').checked=false;
-  $('mhIncludeDetails').disabled=compare;
-  preview();
- };
  $('mhRangeImage').onclick=()=>exportPages('image');
  $('mhRangePdf').onclick=()=>exportPages('pdf');
- $('mhIncludeDetails').onchange=()=>{if(!$('mhPreview').hidden){preview();}};$('mhParent').onclick=preview;$('mhClosePreview').onclick=()=>{$('mhIncludeDetails').disabled=false;$('mhPreview').hidden=true;$('mhParent').focus();};$('mhImage').onclick=()=>exportPages('image');$('mhPdf').onclick=()=>exportPages('pdf');
+ $('mhIncludeDetails').onchange=()=>{if(!$('mhPreview').hidden){preview(false);}};$('mhParent').onclick=()=>preview();$('mhClosePreview').onclick=()=>{$('mhIncludeDetails').disabled=false;$('mhPreview').hidden=true;$('mhParent').focus();};$('mhImage').onclick=()=>exportPages('image');$('mhPdf').onclick=()=>exportPages('pdf');
  async function copyExplanation(){
   if(!data||!row()||$('mhCopy').disabled)return;
   const months=selectedRange();
   const status=$('mhPreview').hidden?$('mhStatus'):$('mhRangeCopyStatus');
+  const copiedContext=context(),copiedRange=$('mhRange').value,copiedMonth=selectedMonth;
   try{
    await navigator.clipboard.writeText(months?C.comparisonMessage(data,months):C.message(data,row()));
+   if(copiedContext!==context()||copiedRange!==$('mhRange').value||copiedMonth!==selectedMonth)return;
    status.textContent=months?months.length+'개월 정산 설명을 복사했습니다.':'설명 문구를 복사했습니다.';
   }catch{status.textContent='클립보드 접근이 제한됐습니다. 학부모용 보기에서 내용을 확인해 주세요.';}
  }
