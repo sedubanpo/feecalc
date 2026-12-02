@@ -392,10 +392,9 @@
                         <div id="studentMatches" class="student-matches"></div>
                         <button type="button" class="ui-button" onclick="loadStudentRegistry()">학생 명부 새로고침</button>
                     </div>
-                    <div class="flex gap-3">
-                        <div class="flex-1"><label for="targetYear" class="block text-xs font-bold text-gray-500 mb-1">연도</label><input type="number" id="targetYear" class="w-full p-2.5 border border-gray-300 rounded-lg text-center text-sm font-bold" onchange="resetAndUpdate()"></div>
-                        <div class="flex-1"><label for="targetMonth" class="block text-xs font-bold text-gray-500 mb-1">월</label><input type="number" id="targetMonth" min="1" max="12" class="w-full p-2.5 border border-gray-300 rounded-lg text-center text-sm font-bold" onchange="resetAndUpdate()"></div>
-                    </div>
+                    <input type="hidden" id="targetYear" onchange="resetAndUpdate()">
+                    <input type="hidden" id="targetMonth" onchange="resetAndUpdate()">
+                    <div id="calculationMonthPicker"></div>
                     <div>
                         <label for="discountRate" class="block text-xs font-bold text-gray-500 mb-1">퍼센트 할인 (%)</label>
                         <div class="flex items-center gap-2">
@@ -4353,8 +4352,9 @@
     <script src="school-icons.js?v=20260930"></script>
     <script src="calendar-core.js?v=20261104-prior-makeup"></script>
     <script src="selection-ui.js?v=20261202-shared-selection"></script>
+    <script src="month-picker.js?v=20261202-month-picker"></script>
     <link rel="stylesheet" href="calendar-workspace.css?v=20261106-paper">
-    <script src="calendar-workspace.js?v=20261202-shared-selection"></script>
+    <script src="calendar-workspace.js?v=20261202-month-picker"></script>
     <script src="temporary-lessons.js?v=20261202-shared-selection"></script>
     <script src="calendar-dialogs.js?v=20261202-shared-selection"></script>
     <link rel="stylesheet" href="financial-sources.css?v=20260930-funds">
@@ -4365,9 +4365,10 @@
     <link rel="stylesheet" href="monthly-history.css?v=20261107-paper">
     <script src="monthly-history-core.js?v=20261107-paper"></script>
     <script src="history-pdf.js?v=20261021"></script>
-    <script src="monthly-history.js?v=20261107-calendars"></script>
+    <script src="monthly-history.js?v=20261202-month-picker"></script>
     <link rel="stylesheet" href="forecast-planner.css?v=20261202-planner-records">
     <link rel="stylesheet" href="selection-ui.css?v=20261202-shared-selection">
+    <link rel="stylesheet" href="month-picker.css?v=20261202-month-picker">
     <script src="forecast-planner.js?v=20261202-shared-selection"></script>
     <script src="notice-record-core.js?v=20261202-planner-records"></script>
     <script src="notice-records.js?v=20261202-planner-records"></script>

@@ -1,0 +1,48 @@
+/* A single teal month control, with the same touch targets in both workspaces. */
+.fee-month-picker{min-width:0;width:100%;container-type:inline-size}
+.fee-month-label{display:block;margin:0 0 7px;color:var(--planner-muted);font-size:12px;font-weight:700}
+.fee-month-bar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:stretch}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker button{font:inherit;cursor:pointer;box-sizing:border-box;min-width:0;min-height:44px;margin:0;border:1px solid var(--planner-line);border-radius:9px;background:var(--work-paper,#fffefa);color:var(--planner-deep);line-height:1.5}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker .fee-month-trigger{display:flex;align-items:center;justify-content:center;gap:9px;padding:10px 8px;min-height:50px;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fee-month-trigger strong{font-weight:700}
+.fee-month-picker svg{width:19px;height:19px;flex-shrink:0}
+.fee-month-caret{display:flex;color:var(--planner-muted)}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker :is(.fee-month-step,.fee-month-year-step){display:grid;place-items:center;padding:8px}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker button:hover:not(:disabled){background:#e8f1ed;border-color:#8eafa5}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker .fee-month-trigger[aria-expanded=true]{background:var(--planner-soft);border-color:#83a89c}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker button:focus-visible{outline:2px solid var(--planner-teal);outline-offset:2px}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker button:disabled{opacity:.38;cursor:default}
+.fee-month-hint{margin:7px 0 0;color:var(--planner-muted);font-size:11px;line-height:1.7;overflow-wrap:anywhere}
+.fee-month-panel{margin-top:10px;padding:12px;border:1px solid var(--planner-line);border-radius:12px;background:var(--work-paper,#fffefa)}
+.fee-month-year-nav{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px;margin-bottom:10px;text-align:center}
+.fee-month-year-nav strong{font-size:16px;font-variant-numeric:tabular-nums;color:var(--planner-deep)}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker .fee-month-year-step{border-color:transparent;background:transparent}
+.fee-month-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker .fee-month-choice{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:9px 2px;border-color:transparent;background:transparent;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker .fee-month-choice[aria-current=date]{border-color:var(--planner-line)}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker .fee-month-choice[aria-pressed=true]{border-color:var(--planner-teal);background:var(--planner-teal);color:#fff;font-weight:700}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker .fee-month-choice[aria-pressed=true]:hover{background:var(--planner-deep);color:#fff}
+.fee-month-check{font-size:12px}
+.fee-month-footer{display:flex;justify-content:space-between;gap:12px;margin-top:10px;padding-top:8px;border-top:1px solid var(--planner-line)}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker :is(.fee-month-today,.fee-month-dismiss){padding:8px 12px;border-color:transparent;background:transparent;font-size:12px}
+:is(#controlColumn,#monthlyHistory) .fee-month-picker .fee-month-today{color:var(--planner-teal);font-weight:700}
+#monthlyHistory .mh-query{align-items:flex-start}
+#monthlyHistory .mh-query>label{min-width:0}
+#monthlyHistory .mh-month-nav{flex:0 1 292px;min-width:260px;display:block}
+#monthlyHistory #mhReload{min-height:50px;margin-top:25px}
+#monthlyHistory .mh-query :is(input,select){min-height:50px}
+@media(min-width:761px){
+ #historyMonthPicker{position:relative}
+ #historyMonthPicker .fee-month-panel{position:absolute;top:100%;left:0;right:0;z-index:20;box-shadow:0 8px 24px #193f4e14,0 2px 5px #193f4e0a}
+}
+@media(max-width:760px){
+ #monthlyHistory .mh-query{display:grid;grid-template-columns:minmax(0,1fr);gap:14px 8px}
+ #monthlyHistory .mh-query>label{grid-column:1/-1;min-width:0}
+ #monthlyHistory .mh-month-nav{grid-column:1/-1;min-width:0}
+ #monthlyHistory #mhReload{grid-column:1/-1;justify-self:end;margin:0;min-height:44px}
+ .fee-month-panel{padding:10px}
+}
+@container(max-width:280px){
+ :is(#controlColumn,#monthlyHistory) .fee-month-picker .fee-month-trigger{font-size:15px;gap:6px}
+ .fee-month-trigger>svg{display:none}
+}

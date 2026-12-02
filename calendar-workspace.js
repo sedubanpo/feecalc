@@ -151,6 +151,7 @@
         el('tabNavRow').querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',String(b.id==='btn-'+currentTab)));
     }
     function renderWork(){
+        FeeMonthPicker.sync();
         FeeSelectionUI.syncCutoff();
         const lessons=activeLessons(),rows=['auto','select'].includes(currentTab)?readRows():[];
         const editable=['auto','select'].includes(currentTab),subjects=[...new Set(lessons.map(r=>r.subject))];
