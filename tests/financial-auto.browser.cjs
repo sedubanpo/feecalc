@@ -57,9 +57,9 @@ const root=path.resolve(__dirname,'..');
   await page.evaluate(()=>{switchTab('progress');testError='';});await page.getByRole('button',{name:'수업·잔액·수납 다시 불러오기',exact:true}).click();await ready();assert.equal((await items()).find(r=>r.source)?.amount,-40000);
  });
  await check('unresolved opening cannot be treated as zero or publish a provisional total',async()=>{
-  await page.evaluate(()=>{testFinancial['2026-12'].feecalc_intranet_opening.rows[0]={id:'opening',label:'11월 초과금',amount:null,estimateAmount:37500,blocked:'1건 청구 확인 필요',kind:'extra',fingerprint:'a'.repeat(64)};});
+  await page.evaluate(()=>{testFinancial['2026-12'].feecalc_intranet_opening.unresolved=3;testFinancial['2026-12'].feecalc_intranet_opening.rows[0]={id:'opening',label:'11월 초과금',amount:null,estimateAmount:37500,blocked:'3건 청구 확인 필요',kind:'extra',fingerprint:'a'.repeat(64)};});
   await load();assert.equal(await page.evaluate(()=>progressReady()),false);assert.match(await page.locator('#financialAutoSummary').innerText(),/청구 확인 필요/);
-  await page.evaluate(()=>{Object.assign(testFinancial['2026-12'].feecalc_intranet_opening.rows[0],{amount:93750,estimateAmount:null,blocked:''});});await load();await ready();
+  await page.evaluate(()=>{testFinancial['2026-12'].feecalc_intranet_opening.unresolved=0;Object.assign(testFinancial['2026-12'].feecalc_intranet_opening.rows[0],{amount:93750,estimateAmount:null,blocked:''});});await load();await ready();
  });
  await check('linked amount edits require refresh before save',async()=>{
   await page.evaluate(()=>{const rows=collectAdjustmentItems(true);rows.find(r=>r.source).amount=1;setAdjustmentItems(rows);handleAdjustmentInput();});

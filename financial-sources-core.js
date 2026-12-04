@@ -19,9 +19,9 @@
  function selected(rows,ids){return rows.filter(r=>ids.includes(r.id)&&!r.reason).map(r=>({label:r.label,amount:r.amount,kind:r.kind,source:r.source}));}
  function automaticRows(data,context){
   const rows=review(data,context);
-  if(data.unresolved)throw Error(`${data.unresolved}건의 금액·학생 연결을 확인해야 합니다.`);
   const blocked=rows.find(r=>r.reason&&r.reason!=='반영할 금액 없음');
   if(blocked)throw Error(`${blocked.label}: ${blocked.reason}`);
+  if(data.unresolved)throw Error(`${data.unresolved}건의 금액·학생 연결을 확인해야 합니다.`);
   return selected(rows,rows.map(r=>r.id));
  }
  function forContext(items,context){

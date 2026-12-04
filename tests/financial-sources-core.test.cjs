@@ -36,7 +36,7 @@ test('automatic import never treats unresolved, provisional, or wrong-identity r
  const data={studentId:'s',month:'2026-12',rows:[{id:'opening',label:'11월 초과금',amount:93750,kind:'extra',fingerprint:'a'.repeat(64)}]};
  assert.equal(C.automaticRows(data,context)[0].amount,93750);
  assert.throws(()=>C.automaticRows({...data,unresolved:1},context));
- assert.throws(()=>C.automaticRows({...data,rows:[{...data.rows[0],amount:null,estimateAmount:37500,blocked:'청구 확인 필요'}]},context));
+ assert.throws(()=>C.automaticRows({...data,unresolved:3,rows:[{...data.rows[0],amount:null,estimateAmount:37500,blocked:'이전 달 수업 3건의 청구 기준을 확인하세요.'}]},context),/11월 초과금: 이전 달 수업 3건의 청구 기준/);
  assert.throws(()=>C.automaticRows({...data,studentId:'other'},context));
  assert.deepEqual(C.automaticRows({...data,rows:[{...data.rows[0],amount:0}]},context),[]);
  const original=C.automaticRows(data,context),edited=structuredClone(original);edited[0].amount=0;
