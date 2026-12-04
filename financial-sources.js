@@ -28,7 +28,7 @@
     line.textContent=`${label} ${rows.length}건 · 반영 가능 ${rows.filter(r=>!r.reason).length}건`;
     if(data.unresolved||rows.some(r=>r.reason&&!r.reason.startsWith('이미 반영')))line.append(' · 확인 필요');
     if(rows.length){const button=document.createElement('button');button.type='button';button.className='ui-button';button.textContent='내역 확인';button.onclick=()=>open(provider,button);line.append(button);}
-   }catch(error){if(generation===autoGeneration&&key===autoKey())line.textContent=`${label} 조회 실패 · 가져오기 버튼으로 다시 조회하세요.`;}
+   }catch(error){if(generation===autoGeneration&&key===autoKey())line.textContent=`${label} 조회 실패 · ${error.message||'가져오기 버튼으로 다시 조회하세요.'}`;}
   }));
  });
  document.addEventListener('feecalc-auth-change',()=>active?.close());

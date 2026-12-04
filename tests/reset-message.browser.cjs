@@ -18,7 +18,7 @@ const root=path.resolve(__dirname,'..');
  if(rpc==='feecalc_students')return{data:[{id:'one',name:'검증학생',school:'검증중',grade:'2'},{id:'two',name:'동명학생',school:'가학교',grade:'1'},{id:'three',name:'동명학생',school:'나학교',grade:'2'}]};
  if(rpc==='feecalc_student_memos')return{data:[{memo:'가상 안내 주의 메모 <script>안전한 텍스트</script>',createdAt:'2026-09-07',author:'검증 직원'}]};
  if(rpc==='feecalc_progress'&&window.testProgressSnapshot)return{data:window.testProgressSnapshot};
- if(['feecalc_desk_payments','feecalc_intranet_opening'].includes(rpc)){window.testFinancialCalls=(window.testFinancialCalls||0)+1;if(window.testFinancialDelay)await new Promise(r=>window.testFinancialResolve=r);return{data:structuredClone(window.testFinancialData[rpc])};}
+ if(['feecalc_desk_payments','feecalc_intranet_opening'].includes(rpc)){window.testFinancialCalls=(window.testFinancialCalls||0)+1;if(window.testFinancialError&&rpc==='feecalc_intranet_opening')return{error:{message:window.testFinancialError}};if(window.testFinancialDelay)await new Promise(r=>window.testFinancialResolve=r);return{data:structuredClone(window.testFinancialData[rpc])};}
  if(rpc==='feecalc_get_app_settings')return{data:window.testSettings};
  if(rpc==='feecalc_save_app_settings'){window.testSettings=params.p_settings;return{data:{}};}
  if(rpc==='feecalc_save_record'||rpc==='feecalc_update_record'){window.testWrites.push(params);return{data:{record_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',saved_at:new Date().toISOString()}};}
@@ -47,6 +47,21 @@ const root=path.resolve(__dirname,'..');
  await page.evaluate(()=>{resetCalculatorForNewStart();applyCalculatorState({studentId:'one',studentName:'검증학생',targetYear:2026,targetMonth:9,currentTab:'auto'});testFinancialResolve();});
  await page.waitForTimeout(100);
  assert.deepEqual(await page.evaluate(()=>collectAdjustmentItems()),[]);assert.equal(await page.locator('#financialSourceDialog').count(),0);
+ });
+ await check('balance review errors show the reason and retry stays unchecked',async()=>{
+ await page.evaluate(()=>{testFinancialDelay=false;testFinancialError='2026-08 수납 자료 확인 필요: 수납 관 확인 필요';testFinancialData.feecalc_desk_payments={studentId:'one',month:'2026-09',rows:[]};document.dispatchEvent(new CustomEvent('feecalc-progress-loaded',{detail:{studentId:'one',month:'2026-09'}}));});
+ await page.waitForFunction(()=>document.getElementById('financialAutoSummary').textContent.includes('수납 관 확인 필요'));
+ assert.match(await page.locator('#financialAutoSummary').innerText(),/2026-08 수납 자료 확인 필요/);
+ await page.getByRole('button',{name:'인트라넷 잔액 가져오기',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#financialSourceDialog .draft-error').textContent.includes('수납 관 확인 필요'));
+ assert.equal(await page.locator('#financialSourceApply').isDisabled(),true);
+ assert.deepEqual(await page.evaluate(()=>collectAdjustmentItems()),[]);
+ await page.evaluate(()=>{testFinancialError='';});
+ await page.locator('#financialSourceReload').click();
+ await page.locator('#financialSourceRows input').waitFor();
+ assert.equal(await page.locator('#financialSourceRows input').isChecked(),false);
+ assert.equal(await page.locator('#financialSourceApply').isDisabled(),true);
+ await page.locator('#financialSourceCancel').click();
  });
  await check('message hides zero discount and preserves real discounts',async()=>{
  const texts=await page.evaluate(()=>{const result={actual:[],predicted:[],actualAmount:100000,predictedAmount:0};return [buildProgressMessage(result,100000,{amount:0,rate:0}),buildProgressMessage(result,90000,{amount:10000,rate:10}),buildProgressMessage({...result,actual:[{amount:70000,discountParts:[{base:100000,amount:70000,percent:30,special:false}]}]},70000,{amount:0,rate:0})];});
