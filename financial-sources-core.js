@@ -17,5 +17,23 @@
   });
  }
  function selected(rows,ids){return rows.filter(r=>ids.includes(r.id)&&!r.reason).map(r=>({label:r.label,amount:r.amount,kind:r.kind,source:r.source}));}
- return {provenance,review,selected};
+ function automaticRows(data,context){
+  const rows=review(data,context);
+  if(data.unresolved)throw Error(`${data.unresolved}건의 금액·학생 연결을 확인해야 합니다.`);
+  const blocked=rows.find(r=>r.reason&&r.reason!=='반영할 금액 없음');
+  if(blocked)throw Error(`${blocked.label}: ${blocked.reason}`);
+  return selected(rows,rows.map(r=>r.id));
+ }
+ function forContext(items,context){
+  return items.filter(item=>!item.source || item.source.studentId===context.studentId&&item.source.targetMonth===context.month);
+ }
+ function reconcile(items,imports){
+  // A complete fresh lookup replaces both providers, including deleted/zeroed
+  // rows. Never append to a previous snapshot or infer a carry from its total.
+  return [...items.filter(item=>!item.source),...imports];
+ }
+ function signature(items){
+  return JSON.stringify(items.filter(item=>item.source).map(item=>[item.source.provider,item.source.id,item.source.studentId,item.source.month,item.source.targetMonth,item.source.fingerprint,item.source.originalAmount,item.amount,item.kind]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
+ }
+ return {provenance,review,selected,automaticRows,forContext,reconcile,signature};
 });

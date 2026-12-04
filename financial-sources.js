@@ -6,31 +6,81 @@
  const buttons=document.createElement('div');buttons.className='financial-import-actions';
  const heading=el('adjustmentArea').firstElementChild,add=heading.querySelector('button');heading.classList.add('financial-area-heading');buttons.append(add);
  for(const [provider,label] of [['desk','데스크 수납 가져오기'],['intranet','인트라넷 잔액 가져오기']]){const b=document.createElement('button');b.type='button';b.className='ui-button';b.textContent=label;b.onclick=()=>open(provider,b);buttons.append(b);}heading.append(buttons);
- let active=null,autoGeneration=0;
+ let active=null,autoGeneration=0,autoState=null;
  const automatic=new Map(),summary=document.createElement('div');summary.id='financialAutoSummary';summary.setAttribute('role','status');el('adjustmentArea').append(summary);
  const autoKey=()=>`${staffAuthEpoch}|${matchedStudent()?.id}|${month()}`;
- function clearAutomatic(){autoGeneration++;automatic.clear();summary.replaceChildren();}
- document.addEventListener('feecalc-auth-change',clearAutomatic);
- document.addEventListener('feecalc-adjustments-reset',clearAutomatic);
- for(const type of ['input','change'])document.addEventListener(type,e=>{if(['studentName','targetYear','targetMonth'].includes(e.target.id))clearAutomatic();});
- document.addEventListener('feecalc-progress-loaded',async e=>{
-  const student=matchedStudent(),target=month(),key=autoKey();
-  if(!student||!isServerConfigured()||e.detail.studentId!==student.id||e.detail.month!==target)return;
-  const generation=++autoGeneration;automatic.clear();summary.replaceChildren();
-  await Promise.all(['desk','intranet'].map(async provider=>{
-   const line=document.createElement('div'),label=provider==='desk'?'데스크 수납':'인트라넷 잔액';line.textContent=`${label} 조회 중…`;summary.append(line);
+ let observedKey=autoKey();
+ function clearAutomatic(){autoGeneration++;autoState=null;automatic.clear();summary.replaceChildren();}
+ function observe(){
+  const key=autoKey();if(observedKey===key)return;
+  observedKey=key;clearAutomatic();active?.close();
+  const items=collectAdjustmentItems(true),kept=C.forContext(items,{studentId:matchedStudent()?.id,month:month()});
+  if(kept.length!==items.length){setAdjustmentItems(kept);updateAll();}
+ }
+ function valid(token){return token&&token.generation===autoGeneration&&token.key===autoKey();}
+ function begin(){
+  observe();clearAutomatic();
+  const token={generation:autoGeneration,key:autoKey(),studentId:matchedStudent()?.id,month:month()};
+  autoState={...token,status:'loading'};summary.textContent='이월·초과금과 데스크 수납을 함께 확인합니다.';return token;
+ }
+ function fail(token,error){
+  if(!valid(token))return;
+  autoState.status='error';
+  summary.replaceChildren();const message=document.createElement('p');message.textContent=`자동 반영 미완료 · ${error.message} 잔액과 수납을 모두 확인한 뒤 저장·복사할 수 있습니다.`;
+  const retry=document.createElement('button');retry.type='button';retry.className='ui-button';retry.textContent='수업·잔액·수납 다시 불러오기';retry.onclick=()=>loadProgressLessons({preserveForecast:true});summary.append(message,retry);
+ }
+ async function sync(token){
+  if(!valid(token))return false;
+  summary.replaceChildren();
+  const responses=await Promise.allSettled(['intranet','desk'].map(async provider=>{
+   const label=provider==='desk'?'데스크 수납':'이월·초과금',line=document.createElement('div');line.textContent=`${label} 조회 중…`;summary.append(line);
    try{
-    const {data,error}=await getSupabaseClient().rpc(provider==='desk'?'feecalc_desk_payments':'feecalc_intranet_opening',{p_student_id:student.id,p_month:target});
-    if(generation!==autoGeneration||key!==autoKey())return;
-    if(error)throw Error(error.message);
-    const rows=C.review(data,{provider,studentId:student.id,month:target,targetMonth:target},collectAdjustmentItems(true));
-    automatic.set(provider,{key,data});
-    line.textContent=`${label} ${rows.length}건 · 반영 가능 ${rows.filter(r=>!r.reason).length}건`;
-    if(data.unresolved||rows.some(r=>r.reason&&!r.reason.startsWith('이미 반영')))line.append(' · 확인 필요');
-    if(rows.length){const button=document.createElement('button');button.type='button';button.className='ui-button';button.textContent='내역 확인';button.onclick=()=>open(provider,button);line.append(button);}
-   }catch(error){if(generation===autoGeneration&&key===autoKey())line.textContent=`${label} 조회 실패 · ${error.message||'가져오기 버튼으로 다시 조회하세요.'}`;}
+    const {data,error}=await getSupabaseClient().rpc(provider==='desk'?'feecalc_desk_payments':'feecalc_intranet_opening',{p_student_id:token.studentId,p_month:token.month},{fresh:true});
+    if(!valid(token))return null;
+    if(error)throw Error(error.message||'조회 실패');
+    const items=C.automaticRows(data,{provider,studentId:token.studentId,month:token.month,targetMonth:token.month});
+    return {provider,data,items,line,label};
+   }catch(error){throw Error(`${label} · ${error.message}`);}
   }));
- });
+  if(!valid(token))return false;
+  const failed=responses.find(r=>r.status==='rejected');if(failed){fail(token,failed.reason);throw failed.reason;}
+  const results=responses.map(r=>r.value),imports=results.flatMap(r=>r.items);
+  const items=C.reconcile(collectAdjustmentItems(true),imports);
+  // Commit both sources together. A failed half must never look like a complete total.
+  FeeCalendar.remember();setAdjustmentItems(items);
+  autoState={...token,status:'ready',signature:C.signature(imports)};
+  for(const {provider,data,items,line,label} of results){
+   automatic.set(provider,{key:token.key,data});
+   line.textContent=`${token.month} ${label} ${items.length}건 · ${money(items.reduce((sum,r)=>sum+r.amount,0))} 자동 반영`;
+   if(items.length){const button=document.createElement('button');button.type='button';button.className='ui-button';button.textContent='내역 확인';button.onclick=()=>open(provider,button);line.append(button);}
+  }
+  FeeCalendar.commit();return true;
+ }
+ function issue(){
+  if(!autoState||autoState.key!==autoKey())return '';
+  if(autoState.status==='loading')return '이월·초과금과 데스크 수납을 조회하고 있습니다. 완료 후 저장·복사해 주세요.';
+  if(autoState.status!=='ready')return '이월·초과금과 데스크 수납 자동 반영을 완료한 뒤 저장·복사해 주세요. 수업 불러오기로 다시 시도하세요.';
+  if(autoState.signature!==C.signature(collectAdjustmentItems(true)))return '연동된 잔액·수납 항목이 변경되었습니다. 수업을 다시 불러와 최신 금액을 반영해 주세요.';
+  return '';
+ }
+ globalThis.FeeFinancialAuto={begin,sync,fail,issue,ready:()=>autoState?.status==='ready'&&autoState.key===autoKey()&&!issue()};
+ document.addEventListener('feecalc-auth-change',()=>{clearAutomatic();observe();});
+ document.addEventListener('feecalc-adjustments-reset',clearAutomatic);
+ for(const type of ['input','change'])document.addEventListener(type,e=>{if(['studentName','targetYear','targetMonth'].includes(e.target.id))observe();});
+ // Programmatic transitions (restore, next month, registry match) do not all
+ // dispatch input events. Observe their completed identity as well.
+ for(const name of ['syncStudentMatch','resetAndUpdate','advanceTargetMonth','setTargetToCurrentMonth']){
+  const original=globalThis[name];if(typeof original!=='function')continue;
+  globalThis[name]=function(...args){observe();const result=original(...args);observe();return result;};
+ }
+ const originalClear=globalThis.clearMonthlyState;
+ if(originalClear)globalThis.clearMonthlyState=function(...args){clearAutomatic();active?.close();setAdjustmentItems(collectAdjustmentItems(true).filter(item=>!item.source));return originalClear(...args);};
+ const originalApply=globalThis.applyCalculatorState;
+ if(originalApply)globalThis.applyCalculatorState=function(...args){clearAutomatic();active?.close();const result=originalApply(...args);observe();return result;};
+ const originalSave=globalThis.saveServerRecord;
+ if(originalSave)globalThis.saveServerRecord=function(...args){const message=issue();if(message){setServerRecordStatus(message,'warning');return {error:message};}return originalSave(...args);};
+ const originalSaveUi=globalThis.updateServerSaveModeUi;
+ if(originalSaveUi)globalThis.updateServerSaveModeUi=function(...args){const result=originalSaveUi(...args),message=issue();if(message)document.querySelectorAll('[onclick^="saveServerRecord("]').forEach(b=>{b.disabled=true;b.title=message;});return result;};
  document.addEventListener('feecalc-auth-change',()=>active?.close());
  document.addEventListener('feecalc-adjustments-reset',()=>active?.close());
  for(const type of ['input','change'])document.addEventListener(type,e=>{if(['studentName','targetYear','targetMonth'].includes(e.target.id))active?.close();});

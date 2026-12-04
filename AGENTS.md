@@ -34,10 +34,10 @@
 
 ## Financial source imports — 2026-09-30
 
-- Desk receipts and Intranet saved monthly opening balances are read-only sources. Show a review dialog with all items initially unchecked, source month/date, signed amounts, and adjustment total preview; append only explicitly selected rows.
+- Desk receipts and Intranet saved monthly opening balances are read-only sources. Per the 2026-12-04 user instruction, loading Intranet lessons automatically applies BOTH sources for the selected student/calculation month. Await and validate both before committing together; any failure or unresolved amount/identity blocks final output/save. Replace prior source-tagged adjustments on refresh (including deleted/zeroed rows), preserving manual adjustments. Never carry linked adjustments into a different student/month, even when next-month manual adjustments are retained. Saved drafts must refresh before output. Keep the separate manual review dialog unchecked and revalidate explicitly selected imports.
 - Receipt imports deduct payments and add refunds. Missing or blocked amounts/identity never become zero-valued imports. Intranet imports prefer directly saved opening balances; if absent, recompute automatic carry using the Intranet monthly billing and Desk receipt model from the September 2026 settlement baseline. Do not use aggregate paid totals or cached computed closing balances. Prior unresolved charges or receipt identity errors block import.
 - Preserve source IDs, student/month, fingerprint, and original amount in saved adjustment rows to prevent repeated imports. Re-read selected sources before applying; reject changed source records, login changes, and student/month changes. Keep one-step undo. Never update Desk or Intranet source records.
 
-- Complete Desk settlement corrections (`desk_portal_adjustment`, `수강료 정정`, `PORTAL-ADJ`) are signed net-collection deltas. Import them as separately labeled, unchecked review items; include them once in Intranet net paid/carry. Other non-payment metadata stays excluded.
+- Complete Desk settlement corrections (`desk_portal_adjustment`, `수강료 정정`, `PORTAL-ADJ`) are signed net-collection deltas. Import them as separately labeled source items; include them once in Intranet net paid/carry. Other non-payment metadata stays excluded.
 
 - Next-month recurrence counts distinct dates per weekday across clock shifts when subject, teacher, lesson type, duration and fee match. Keep separate same-day sessions and different subjects/rates apart; use the latest observed time for the reviewed draft.

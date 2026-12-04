@@ -14,8 +14,8 @@ function progressResult() {
     if(progressResultCache?.key!==key)progressResultCache={key,result:ProgressCore.calculate(state,today)};
     return progressResultCache.result;
 }
-function progressDraftReady() { if(!progressBound()||!progressVerified||progressLoading)return false;const r=progressResult();return r.actual.length+r.predicted.length>0; }
-function progressReady() { if(!progressBound()||!progressVerified||progressLoading)return false;const r=progressResult();return r.actual.length+r.predicted.length>0&&r.pending===0; }
+function progressDraftReady() { if(!progressBound()||!progressVerified||progressLoading||!globalThis.FeeFinancialAuto?.ready())return false;const r=progressResult();return r.actual.length+r.predicted.length>0; }
+function progressReady() { if(!progressBound()||!progressVerified||progressLoading||!globalThis.FeeFinancialAuto?.ready())return false;const r=progressResult();return r.actual.length+r.predicted.length>0&&r.pending===0; }
 
 const progressButton = document.createElement('button');
 progressButton.id = 'btn-progress'; progressButton.type = 'button'; progressButton.textContent = '진행형';
@@ -26,7 +26,7 @@ progressPanel.id = 'tab-progress'; progressPanel.className = 'hidden progress-pa
 progressPanel.setAttribute('aria-label','진행형 계산');
 progressPanel.innerHTML = `
  <h3>인트라넷 수업으로 계산</h3>
- <p class="ui-help">입력된 수업을 확인하고, 남은 수업을 계획하세요.</p>
+ <p class="ui-help">수업과 이월·초과금, 해당 월의 데스크 수납을 함께 불러옵니다.</p>
  <button type="button" id="progressFetch" class="ui-button primary" onclick="loadProgressLessons()">인트라넷 수업 불러오기</button>
  <p id="progressStatus" role="status" class="ui-help"></p>
  <div id="progressControls" hidden>
@@ -67,8 +67,11 @@ async function loadProgressLessons(options={}) {
     if (!options.preserveForecast && progressBound() && (progressState.planned?.length || progressState.manual.length || progressState.excluded.length || progressState.temporary?.length || progressState.edits?.length || progressState.removedActual?.length) && !confirm('수업을 다시 불러오면 이어받은 예정 수업, 수정·제외한 내역과 임시 수업이 초기화됩니다. 계속할까요?')) return;
     const previous=progressBound()?progressState:null;
     const request=++progressRequest, epoch=staffAuthEpoch;
+    let financialToken;
     progressLoading=true; progressVerified=false; progressStatus='인트라넷 수업을 불러오고 있습니다.'; renderProgress();
     try {
+        if(!globalThis.FeeFinancialAuto)throw Error('잔액·수납 기능을 준비하지 못했습니다. 새로고침해 주세요.');
+        financialToken=FeeFinancialAuto.begin();
         let withBasis=options.withBasis || !!previous?.basis?.length;
         const requests=[getSupabaseClient().rpc('feecalc_progress',{p_student_id:student.id,p_month:month})];
         if(withBasis)requests.push(getSupabaseClient().rpc('feecalc_progress',{p_student_id:student.id,p_month:ProgressCore.previousMonth(month)}));
@@ -95,10 +98,13 @@ async function loadProgressLessons(options={}) {
         const emptyMonth=!snapshot.lessons.length;
         const keepDraft=options.preserveForecast && previous && (previous.planned?.length || previous.manual?.length || previous.temporary?.length || previous.edits?.length || previous.excluded?.length || previous.rangeExplicit);
         progressState={snapshot,basis,rangeExplicit:options.preserveForecast&&previous?.rangeExplicit===true || emptyMonth&&!keepDraft,planned:options.preserveForecast?(previous?.planned||[]):[],mode:emptyMonth&&!keepDraft?'manual':progressState.mode,cutoff,endDate:savedEnd<cutoff?cutoff:savedEnd,excluded:options.preserveForecast?(previous?.excluded || []):[],manual:options.preserveForecast?(previous?.manual || []):[],temporary:options.preserveForecast?(previous?.temporary || []):[],edits:options.preserveForecast?(previous?.edits || []):[],removedActual:options.preserveForecast?(previous?.removedActual || []):[]};
+        progressStatus='수업 조회 완료 · 이월·초과금과 데스크 수납을 반영하고 있습니다.';renderProgress();
+        if(!await FeeFinancialAuto.sync(financialToken))return;
+        if(request!==progressRequest || epoch!==staffAuthEpoch || matchedStudent()?.id!==student.id || progressMonth()!==month)return;
         progressVerified=true;
-        document.dispatchEvent(new CustomEvent('feecalc-progress-loaded',{detail:{studentId:student.id,month}}));
         progressStatus=snapshot.lessons.length ? `최신 수업 ${snapshot.lessons.length}건을 확인했습니다. 마지막 수업일 ${snapshot.lessons.map(r=>r.date).sort().at(-1)}.` : progressState.planned?.length?'선택한 월에 입력 수업이 없습니다. 이어받은 예정 수업은 달력에서 이동·수정할 수 있습니다.':basis[0]?.lessons.length?`${month} 입력 수업 없음 · ${basis[0].month} 기준 수업 ${basis[0].lessons.length}건을 불러왔습니다.`:`${month}과 ${ProgressCore.previousMonth(month)} 모두 입력 수업이 없습니다. 달력의 + 버튼으로 임시 수업을 추가하세요.`;
     } catch(error) {
+        globalThis.FeeFinancialAuto?.fail(financialToken,error);
         if (request===progressRequest && epoch===staffAuthEpoch) progressStatus=`${error.message} 다시 불러오기로 재시도하세요.${progressBound()?' 기존에 불러온 데이터는 유지됩니다.':''}`;
     } finally { if(request===progressRequest){progressLoading=false;renderProgress();} }
 }
@@ -171,7 +177,7 @@ function progressKind(kind){return ({regular:'출석',late:'지각',cancel:'당�
 function renderProgress() {
     if(currentTab!=='progress' || !progressEl('progressStatus')) return;
     const context=(matchedStudent()?.id || '')+'|'+progressMonth();
-    if(progressContext!==context){progressContext=context;progressRequest++;progressLoading=false;progressStatus='';}
+    if(progressContext!==context){progressContext=context;progressRequest++;progressLoading=false;progressVerified=false;progressStatus='';}
     const bound=progressBound(), result=progressResult();
     if(bound && progressRefreshPending && !progressLoading && isServerConfigured()){
         progressRefreshPending=false;
@@ -185,7 +191,7 @@ function renderProgress() {
     if(bound){
         const cutoff=progressEl('progressCutoff');cutoff.value=progressState.cutoff;cutoff.min=progressMonth()+'-01';cutoff.max=progressMonth()+'-'+ProgressCore.daysInMonth(progressMonth());
         const end=progressEl('progressEnd');end.value=progressState.endDate || ProgressCore.monthEnd(progressMonth());end.min=progressState.cutoff;end.max=ProgressCore.monthEnd(progressMonth());
-        progressEl('progressCoverage').textContent=`조회본 마지막 수업일 ${result.actual.map(r=>r.date).sort().at(-1)||'없음'} · ${result.actual.length}건${progressVerified?' · 최신 조회 완료':' · 최신 확인 필요'}${result.automaticForecastEnded?' · 지난달 자동 예상 제외 (직접 추가·임시 수업은 유지)':''}`;
+        progressEl('progressCoverage').textContent=`조회본 마지막 수업일 ${result.actual.map(r=>r.date).sort().at(-1)||'없음'} · ${result.actual.length}건${progressVerified&&globalThis.FeeFinancialAuto?.ready()?' · 최신 조회 완료':' · 최신 확인 필요'}${result.automaticForecastEnded?' · 지난달 자동 예상 제외 (직접 추가·임시 수업은 유지)':''}`;
         document.querySelectorAll('input[name="progressMode"]').forEach(el=>{el.checked=el.value===progressState.mode;});
         progressEl('progressBasisFetch').disabled=progressLoading;
         progressEl('progressBasisStatus').textContent=progressState.basis?.length?`${progressState.basis[0].month} 기준 · ${progressState.mode==='manual'?'선택한 날짜의 수업을':'반복 요일 수업을'} ${progressMonth()} 예상 금액에 반영합니다.`:'기준 수업은 조회한 이번 달 기록입니다. 월 초에는 지난달 수업도 불러올 수 있습니다.';
@@ -257,14 +263,14 @@ function renderProgressReceipt(result,bound) {
     const subtotal=result.actualAmount+result.predictedAmount,discount=getPercentDiscountInfo(subtotal);
     progressEl('dispSubtotal').textContent=progressMoney(subtotal);updateDiscountSummaryRow(discount);renderAdjustmentSummary();
     const total=discount.discountedBase+(Number(progressEl('adjustment').value)||0);
-    progressEl('dispTotal').textContent=!bound?'조회 필요':!progressVerified?'최신 확인 필요':result.pending?'확인 필요':progressMoney(total);
+    progressEl('dispTotal').textContent=!bound?'조회 필요':!progressVerified||!globalThis.FeeFinancialAuto?.ready()?'최신 확인 필요':result.pending?'확인 필요':progressMoney(total);
     progressEl('captureArea').classList.add('progress-document');
     renderCommonReceiptCalendar([...result.actual,...result.predicted].sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start)).map(row=>({day:Number(row.date.slice(8)),name:parseSubjectInfo(row.className).mainName,rawName:row.className,durationHours:(row.minutes||0)/60,isPredicted:row.predicted,isAbsent:row.kind==='absence'})));
     let legend=progressEl('progressCalendarLegend');
     if(!legend){legend=document.createElement('p');legend.id='progressCalendarLegend';progressEl('receiptMiniCalGrid').after(legend);}
     legend.textContent=`진행 수업 ${progressMoney(result.actualAmount)} · 예상 ${progressMoney(result.predictedAmount)} | 점선: 예상·임시 · 회색: 결석예고(0원)`;
     legend.hidden=false;
-    progressEl('generatedTextArea').value=!bound?'인트라넷 수업을 먼저 불러와 주세요.':!progressVerified?'저장된 조회본의 최신 수업을 확인 중입니다. 조회 실패 시 다시 불러와 주세요.':result.pending?'금액·시간이 미확인인 수업이 있습니다. 인트라넷에서 확인한 뒤 다시 불러와 주세요.':buildProgressMessage(result,total,discount);
+    progressEl('generatedTextArea').value=!bound?'인트라넷 수업을 먼저 불러와 주세요.':!progressVerified||!globalThis.FeeFinancialAuto?.ready()?'최신 수업·이월·초과금·데스크 수납을 확인해야 합니다. 수업 불러오기로 다시 조회해 주세요.':result.pending?'금액·시간이 미확인인 수업이 있습니다. 인트라넷에서 확인한 뒤 다시 불러와 주세요.':buildProgressMessage(result,total,discount);
 }
 function buildProgressMessage(result,total,discount) {
     const adjustments=collectAdjustmentItems();

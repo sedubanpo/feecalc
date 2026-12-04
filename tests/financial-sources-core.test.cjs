@@ -18,3 +18,27 @@ test('fractional opening balance keeps exact amount through selection and proven
  }
  for(const value of [Infinity,-Infinity])assert.ok(C.review({...data,rows:[{...row,amount:value}]},ctx)[0].reason);
 });
+
+test('automatic refresh replaces source rows exactly once and preserves manual adjustments',()=>{
+ const context={provider:'desk',studentId:'s',month:'2026-12',targetMonth:'2026-12'};
+ const payment={id:'p',label:'12월 납부',amount:-100000,kind:'other',fingerprint:'a'.repeat(64)};
+ const first=C.automaticRows({studentId:'s',month:'2026-12',rows:[payment]},context);
+ const manual={label:'직접 조정',amount:2500,kind:'other'};
+ let items=C.reconcile([manual],first);items=C.reconcile(items,first);assert.equal(items.length,2);
+ const corrected=C.automaticRows({studentId:'s',month:'2026-12',rows:[{...payment,amount:-80000,fingerprint:'b'.repeat(64)},{...payment,id:'refund',amount:10000}]},context);
+ items=C.reconcile(items,corrected);assert.equal(items.reduce((n,x)=>n+x.amount,0),-67500);assert.equal(items[0],manual);
+ assert.deepEqual(C.reconcile(items,[]),[manual]);
+ assert.deepEqual(C.forContext(items,{studentId:'s',month:'2027-01'}),[manual]);
+ assert.deepEqual(C.forContext(items,{studentId:'other',month:'2026-12'}),[manual]);
+});
+test('automatic import never treats unresolved, provisional, or wrong-identity rows as zero',()=>{
+ const context={provider:'intranet',studentId:'s',month:'2026-12',targetMonth:'2026-12'};
+ const data={studentId:'s',month:'2026-12',rows:[{id:'opening',label:'11월 초과금',amount:93750,kind:'extra',fingerprint:'a'.repeat(64)}]};
+ assert.equal(C.automaticRows(data,context)[0].amount,93750);
+ assert.throws(()=>C.automaticRows({...data,unresolved:1},context));
+ assert.throws(()=>C.automaticRows({...data,rows:[{...data.rows[0],amount:null,estimateAmount:37500,blocked:'청구 확인 필요'}]},context));
+ assert.throws(()=>C.automaticRows({...data,studentId:'other'},context));
+ assert.deepEqual(C.automaticRows({...data,rows:[{...data.rows[0],amount:0}]},context),[]);
+ const original=C.automaticRows(data,context),edited=structuredClone(original);edited[0].amount=0;
+ assert.notEqual(C.signature(original),C.signature(edited));
+});

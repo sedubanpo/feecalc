@@ -49,7 +49,7 @@ const root=path.resolve(__dirname,'..');
  assert.deepEqual(await page.evaluate(()=>collectAdjustmentItems()),[]);assert.equal(await page.locator('#financialSourceDialog').count(),0);
  });
  await check('balance review errors show the reason and retry stays unchecked',async()=>{
- await page.evaluate(()=>{testFinancialDelay=false;testFinancialError='2026-08 수납 자료 확인 필요: 수납 관 확인 필요';testFinancialData.feecalc_desk_payments={studentId:'one',month:'2026-09',rows:[]};document.dispatchEvent(new CustomEvent('feecalc-progress-loaded',{detail:{studentId:'one',month:'2026-09'}}));});
+ await page.evaluate(async()=>{testFinancialDelay=false;testFinancialError='2026-08 수납 자료 확인 필요: 수납 관 확인 필요';testFinancialData.feecalc_desk_payments={studentId:'one',month:'2026-09',rows:[]};const token=FeeFinancialAuto.begin();try{await FeeFinancialAuto.sync(token);}catch{}});
  await page.waitForFunction(()=>document.getElementById('financialAutoSummary').textContent.includes('수납 관 확인 필요'));
  assert.match(await page.locator('#financialAutoSummary').innerText(),/2026-08 수납 자료 확인 필요/);
  await page.getByRole('button',{name:'인트라넷 잔액 가져오기',exact:true}).click();

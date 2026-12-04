@@ -569,6 +569,7 @@
     let outputUrl='';
     async function outputImage(action,sourceTarget=null){
         if(outputPending)return;
+        const financialIssue=!sourceTarget&&window.FeeFinancialAuto?.issue();if(financialIssue){setServerRecordStatus(financialIssue,'warning');return;}
         if(!sourceTarget&&currentTab==='history'&&historyMismatch()){el('imageOutputStatus').textContent='수업 이력의 학생·월이 다릅니다. 선택 학생의 기록을 다시 불러오세요.';return;}
         if(!sourceTarget&&currentTab==='progress'&&!progressReady()){setServerRecordStatus('최신 수업과 미확인 금액을 확인한 뒤 출력하세요.','warning');return;}
         if(!sourceTarget&&['auto','select','history'].includes(currentTab)&&activeLessons().some(r=>r.amount===null)){el('imageOutputStatus').textContent='단가 미확인 수업을 먼저 확인하세요. 0원은 직접 입력할 수 있습니다.';return;}
@@ -684,6 +685,7 @@
     const oldSave=saveServerRecord;saveServerRecord=function(...args){refresh();if(currentTab==='history'&&historyMismatch()){setServerRecordStatus('선택 학생의 수업 이력을 다시 불러온 뒤 저장하세요.','warning');return;}if(legacySnapshot){setServerRecordStatus('폐기된 AI예측 저장본은 열람만 가능합니다. 새 계산으로 시작하세요.','warning');return;}if(['auto','select','history'].includes(currentTab)&&activeLessons().some(r=>r.amount===null)){setServerRecordStatus('단가 미확인 수업을 확인한 뒤 저장하세요.','warning');return;}return oldSave(...args);};
     const oldSaveUi=updateServerSaveModeUi;updateServerSaveModeUi=function(){oldSaveUi();if(legacySnapshot||(currentTab==='history'&&historyMismatch())||(['auto','select','history'].includes(currentTab)&&activeLessons().some(r=>r.amount===null)))document.querySelectorAll('[onclick^="saveServerRecord("]').forEach(b=>b.disabled=true);};
     function noticeMessageIssue(){
+        const financialIssue=window.FeeFinancialAuto?.issue();if(financialIssue)return financialIssue;
         if(currentTab==='history'&&historyMismatch())return '선택 학생과 수업 이력의 학생·월이 다릅니다. 선택 학생의 기록을 다시 불러온 뒤 안내 문자를 생성하세요.';
         if(['auto','select','history'].includes(currentTab)&&activeLessons().some(r=>r.amount===null))return '금액이 미확인인 수업이 있습니다. 단가·수업 금액을 확인한 뒤 안내 문자를 생성하세요. 0원 수업은 직접 0원을 입력하세요.';
         if(currentTab==='progress'&&!progressReady())return '최신 수업과 미확인 금액·시간을 확인한 뒤 안내 문자를 생성하세요.';
