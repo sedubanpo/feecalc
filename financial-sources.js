@@ -10,7 +10,7 @@
  const automatic=new Map(),summary=document.createElement('div');summary.id='financialAutoSummary';summary.setAttribute('role','status');el('adjustmentArea').append(summary);
  const autoKey=()=>`${staffAuthEpoch}|${matchedStudent()?.id}|${month()}`;
  let observedKey=autoKey();
- function clearAutomatic(){autoGeneration++;autoState=null;automatic.clear();summary.replaceChildren();}
+ function clearAutomatic(){autoGeneration++;autoState=null;automatic.clear();summary.replaceChildren();delete summary.dataset.state;}
  function observe(){
   const key=autoKey();if(observedKey===key)return;
   observedKey=key;clearAutomatic();active?.close();
@@ -21,11 +21,11 @@
  function begin(){
   observe();clearAutomatic();
   const token={generation:autoGeneration,key:autoKey(),studentId:matchedStudent()?.id,month:month()};
-  autoState={...token,status:'loading'};summary.textContent='이월·초과금과 데스크 수납을 함께 확인합니다.';return token;
+  autoState={...token,status:'loading'};summary.dataset.state='loading';summary.textContent='이월·초과금과 데스크 수납을 함께 확인합니다.';return token;
  }
  function fail(token,error){
   if(!valid(token))return;
-  autoState.status='error';
+  autoState.status='error';summary.dataset.state='error';
   summary.replaceChildren();const message=document.createElement('p');message.textContent=`자동 반영 미완료 · ${error.message} 잔액과 수납을 모두 확인한 뒤 저장·복사할 수 있습니다.`;
   const retry=document.createElement('button');retry.type='button';retry.className='ui-button';retry.textContent='수업·잔액·수납 다시 불러오기';retry.onclick=()=>loadProgressLessons({preserveForecast:true});summary.append(message,retry);
  }
@@ -49,9 +49,14 @@
   // Commit both sources together. A failed half must never look like a complete total.
   FeeCalendar.remember();setAdjustmentItems(items);
   autoState={...token,status:'ready',signature:C.signature(imports)};
+  summary.dataset.state='ready';
   for(const {provider,data,items,line,label} of results){
    automatic.set(provider,{key:token.key,data});
-   line.textContent=`${token.month} ${label} ${items.length}건 · ${money(items.reduce((sum,r)=>sum+r.amount,0))} 자동 반영`;
+   const amount=items.reduce((sum,r)=>sum+r.amount,0);
+   const description=document.createElement('span'),value=document.createElement('strong');
+   description.textContent=`${token.month} ${label} ${items.length}건 · 자동 반영`;
+   value.textContent=money(amount);value.className=amount<0?'negative':amount>0?'positive':'neutral';
+   line.replaceChildren(description,value);
    if(items.length){const button=document.createElement('button');button.type='button';button.className='ui-button';button.textContent='내역 확인';button.onclick=()=>open(provider,button);line.append(button);}
   }
   FeeCalendar.commit();return true;

@@ -21,7 +21,8 @@ const root=path.resolve(__dirname,'..'),out=process.env.QA_OUTPUT||'/tmp/feecalc
  });
  await context.route('**/auth-client.mjs*',r=>r.fulfill({contentType:'text/javascript',body:`export async function initializeAuth(onState){
   window.qaCalls=[];const gateway={rpc:async(name,params)=>{qaCalls.push({name,params});
-  if(name==='feecalc_students')return{data:[{id:'one',name:'검증학생',school:'가학교'},{id:'two',name:'동명학생',school:'나학교'},{id:'three',name:'동명학생',school:'다학교'}]};
+  if(['feecalc_desk_payments','feecalc_intranet_opening'].includes(name))return{data:{studentId:params.p_student_id,month:params.p_month,rows:[]}};
+ if(name==='feecalc_students')return{data:[{id:'one',name:'검증학생',school:'가학교'},{id:'two',name:'동명학생',school:'나학교'},{id:'three',name:'동명학생',school:'다학교'}]};
   if(name==='feecalc_progress')return{data:window.qaSnapshot||{studentId:params.p_student_id,month:params.p_month,lessons:[]}};
   if(name==='feecalc_get_app_settings')return{data:{rateLibrary:[]}};
   return{data:[]};}};

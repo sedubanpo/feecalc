@@ -11,6 +11,7 @@ const root=path.resolve(__dirname,'..'),out=process.env.EVIDENCE_ROOT||'/tmp/fee
  await context.route('**/auth-client.mjs*',r=>r.fulfill({contentType:'text/javascript',body:`export async function initializeAuth(onState){
  window.qaRecords=JSON.parse(localStorage.getItem('qa-records')||'[]');window.qaWrites=0;window.qaHistoryRequests=[];window.qaProgressRequests=[];
  const gateway={rpc:async(rpc,p)=>{
+ if(['feecalc_desk_payments','feecalc_intranet_opening'].includes(rpc))return{data:{studentId:p.p_student_id,month:p.p_month,rows:[]}};
  if(rpc==='feecalc_students')return{data:[{id:'qa',name:'검증학생',school:'검증중',grade:'3'}]};
  if(rpc==='feecalc_progress')window.qaProgressRequests.push(p.p_month);
  if(rpc==='feecalc_progress')return{data:{studentId:'qa',month:p.p_month,fetchedAt:new Date().toISOString(),lessons:p.p_month==='2026-11'?[

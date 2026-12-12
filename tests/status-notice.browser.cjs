@@ -19,7 +19,7 @@ const root=path.resolve(__dirname,'..');
  if(rpc==='feecalc_students')return{data:[{id:'one',name:'검증학생',school:'검증중',grade:'2'},{id:'two',name:'동명학생',school:'가학교',grade:'1'},{id:'three',name:'동명학생',school:'나학교',grade:'2'}]};
  if(rpc==='feecalc_student_memos')return{data:[{memo:'가상 안내 주의 메모 <script>안전한 텍스트</script>',createdAt:'2026-09-07',author:'검증 직원'}]};
  if(rpc==='feecalc_progress'&&window.testProgressSnapshot)return{data:window.testProgressSnapshot};
- if(['feecalc_desk_payments','feecalc_intranet_opening'].includes(rpc)){window.testFinancialCalls=(window.testFinancialCalls||0)+1;if(window.testFinancialDelay)await new Promise(r=>window.testFinancialResolve=r);return{data:structuredClone(window.testFinancialData[rpc])};}
+ if(['feecalc_desk_payments','feecalc_intranet_opening'].includes(rpc)){window.testFinancialCalls=(window.testFinancialCalls||0)+1;if(window.testFinancialDelay)await new Promise(r=>window.testFinancialResolve=r);return{data:structuredClone(window.testFinancialData?.[rpc]||{studentId:params.p_student_id,month:params.p_month,rows:[]})};}
  if(rpc==='feecalc_get_app_settings')return{data:window.testSettings};
  if(rpc==='feecalc_save_app_settings'){window.testSettings=params.p_settings;return{data:{}};}
  if(rpc==='feecalc_save_record'||rpc==='feecalc_update_record'){window.testWrites.push(params);return{data:{record_id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',saved_at:new Date().toISOString()}};}
@@ -120,10 +120,20 @@ const root=path.resolve(__dirname,'..');
  await page.locator('#lessonEditSave').click();
  assert.equal(await page.evaluate(()=>progressResult().actual[0].amount),0);
  await page.evaluate(()=>CalendarLessonEditor.open('source'));
- await page.locator('#lessonEditKind').selectOption('cancelMakeup');
+ await page.locator('#lessonEditKind').selectOption('absenceMakeup');
  await page.locator('#lessonEditHours').fill('3');await page.locator('#lessonEditRate').fill('50000');
  await page.locator('#lessonEditSave').click();
- assert.deepEqual(await page.evaluate(()=>{const r=progressResult().actual[0];return [r.kind,r.amount]}),['cancelMakeup',50000]);
+ assert.deepEqual(await page.evaluate(()=>{const r=progressResult().actual[0];return [r.kind,r.amount]}),['absenceMakeup',50000]);
+ await page.evaluate(()=>CalendarLessonEditor.open('source'));
+ await page.locator('#lessonEditKind').selectOption('cancelMakeup');
+ assert.equal(await page.locator('#lessonEditRate').isDisabled(),true);
+ assert.equal(await page.locator('#lessonEditRate').inputValue(),'0');
+ assert.match(await page.locator('#lessonEditPreview').innerText(),/변경 후 0원/);
+ await page.locator('#lessonEditKind').selectOption('absenceMakeup');
+ assert.equal(await page.locator('#lessonEditRate').inputValue(),'50000');
+ await page.locator('#lessonEditKind').selectOption('cancelMakeup');
+ await page.locator('#lessonEditSave').click();
+ assert.deepEqual(await page.evaluate(()=>{const r=progressResult().actual[0];return [r.kind,r.amount]}),['cancelMakeup',0]);
  assert.match(await page.locator('#workCalendar').innerText(),/당취보충/);
  });
  await check('forecast and temporary absence keep zero amount after restore',async()=>{
@@ -131,6 +141,7 @@ const root=path.resolve(__dirname,'..');
  assert.equal(await page.evaluate(()=>progressResult().predicted.filter(r=>!r.temporary).length),0);
  await page.evaluate(()=>CalendarLessonEditor.open('source'));
  await page.locator('#lessonEditKind').selectOption('regular');
+ await page.locator('#lessonEditRate').fill('87500');
  await page.locator('#lessonEditSave').click();
  assert.ok(await page.evaluate(()=>progressResult().predicted.some(r=>!r.temporary)));
  for(const id of [await page.evaluate(()=>progressResult().predicted.find(r=>!r.temporary).id),'local:math']){

@@ -2,7 +2,12 @@
 (function(root){
     const P=typeof module!=='undefined'&&module.exports?require('./progress-core.js'):root.ProgressCore;
     const statusLabels={regular:'출석',late:'지각',cancel:'당일취소',absence:'결석예고',absenceMakeup:'결석보강',cancelMakeup:'당취보충',lateMakeup:'지각보충',free:'무료보충'};
-    const finite = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+    const finite = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v));
+    function lessonAmount(rate, hours, mode, kind) {
+        if (kind === 'absence' || kind === 'free') return 0;
+        if (!finite(rate) || rate < 0 || (mode === 'perHour' && (!finite(hours) || hours <= 0))) return null;
+        return Math.round(Number(rate) * (mode === 'perHour' ? Number(hours) : 1));
+    }
     const daysInMonth = month => new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate();
     const weekday = (month,day) => new Date(`${month}-${String(day).padStart(2,'0')}T00:00:00Z`).getUTCDay();
     function info(name,teacher='') {
@@ -20,9 +25,9 @@
             const rowStart=out.length;
             for(const day of selected){
                 const override=schedule.overrides?.[day]||{},hours=override.hours??row.hours,rate=override.rate??row.rate;
-                const known=override.rate!==undefined?finite(override.rate):row.rateKnown!==false;
-                const amount=known&&finite(rate)&&finite(hours)?Math.round(Number(rate)*(row.rateMode==='perHour'?Number(hours):1)):null;
-                out.push({...info(row.name),row:index,id:`${mode}:${index}:${day}`,day,hours:Number(hours)||0,rate:known?Number(rate):null,rateMode:row.rateMode||'perClass',amount:['absence','free'].includes(override.kind)?0:amount,kind:override.kind,rawName:row.name,status:statusLabels[override.kind]||'예정',start:override.start||'',end:override.end||''});
+                const known=finite(rate)&&(override.rate!==undefined||row.rateKnown!==false);
+                const amount=lessonAmount(known?rate:null,hours,row.rateMode,override.kind);
+                out.push({...info(row.name),row:index,id:`${mode}:${index}:${day}`,day,hours:Number(hours)||0,rate:known?Number(rate):null,rateMode:row.rateMode||'perClass',amount,kind:override.kind,rawName:row.name,status:statusLabels[override.kind]||'예정',start:override.start||'',end:override.end||''});
             }
             // Old snapshots retain their aggregate-rounded total until this condition is edited.
             if(row.legacyAggregate && selected.length && !Object.keys(schedule.overrides||{}).length){
@@ -32,8 +37,8 @@
             for(const extra of schedule.additional||[]){
                 if(!Number.isInteger(extra.day)||extra.day<1||extra.day>last||excluded.has(extra.day))continue;
                 const hours=extra.hours??row.hours,rate=extra.rate??row.rate;
-                const amount=finite(rate)&&finite(hours)?Math.round(rate*(row.rateMode==='perHour'?hours:1)):null;
-                out.push({...info(row.name),...extra,row:index,id:`${mode}:${index}:extra:${extra.id}`,hours,rate,amount:['absence','free'].includes(extra.kind)?0:amount,rateMode:row.rateMode,rawName:row.name,status:statusLabels[extra.kind]||'예정'});
+                const amount=lessonAmount(extra.rate===undefined&&row.rateKnown===false?null:rate,hours,row.rateMode,extra.kind);
+                out.push({...info(row.name),...extra,row:index,id:`${mode}:${index}:extra:${extra.id}`,hours,rate,amount,rateMode:row.rateMode,rawName:row.name,status:statusLabels[extra.kind]||'예정'});
             }
         });
         return out.sort((a,b)=>a.day-b.day||(a.start||'').localeCompare(b.start||'')||a.subject.localeCompare(b.subject,'ko'));
@@ -182,6 +187,6 @@
         for(const v of [...Object.values(s.overrides||{}),...(s.additional||[])])if((v.start||v.end)&&(!clock(v.start)||!clock(v.end)||v.end<=v.start))throw Error('회차별 시작·종료 시각을 확인해 주세요.');
         return JSON.parse(JSON.stringify(s));
     }
-    const api={nextMonthPlan,info,expand,groups,hoursBySubject,compareHours,candidates,groupCandidates,normalizeSnapshot,upgradePriorMakeups,validatePriorNotice,daysInMonth,weekday,validateSchedule};
+    const api={lessonAmount,nextMonthPlan,info,expand,groups,hoursBySubject,compareHours,candidates,groupCandidates,normalizeSnapshot,upgradePriorMakeups,validatePriorNotice,daysInMonth,weekday,validateSchedule};
     if(typeof module!=='undefined')module.exports=api;else root.FeeCalendarCore=api;
 })(typeof window==='undefined'?{}:window);

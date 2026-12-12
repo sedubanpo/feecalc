@@ -419,7 +419,7 @@
                     <div>
                         <label for="discountRate" class="block text-xs font-bold text-gray-500 mb-1">퍼센트 할인 (%)</label>
                         <div class="flex items-center gap-2">
-                            <input type="number" id="discountRate" min="0" max="100" step="0.1" value="0" class="flex-1 p-2.5 border border-rose-200 rounded-lg text-right text-sm font-bold focus:border-rose-500 focus:outline-none" placeholder="0" oninput="handleDiscountRateInput()">
+                            <input type="number" id="discountRate" min="0" max="100" step="any" value="0" class="flex-1 p-2.5 border border-rose-200 rounded-lg text-right text-sm font-bold focus:border-rose-500 focus:outline-none" placeholder="0" oninput="handleDiscountRateInput()">
                             <span class="text-sm font-black text-rose-500">%</span>
                         </div>
                         <p class="mt-1 text-[10px] leading-4 text-slate-600">입력한 비율만큼 수강료 소계에서 차감됩니다.</p>
@@ -728,7 +728,7 @@
                             <option value="transferCustom">계좌이체(직접 입력)</option>
                         </select>
                     </div>
-                    <input id="customTransferAccount" type="text" class="hidden w-full mb-2 text-[11px] p-2 border border-amber-300 rounded bg-amber-50 text-gray-700 focus:outline-none" placeholder="예: 국민 / 123456-78-901234 / 홍길동" oninput="handleMessageTemplateChange()">
+                    <input id="customTransferAccount" aria-label="직접 입력할 입금 계좌" type="text" class="hidden w-full mb-2 text-[11px] p-2 border border-amber-300 rounded bg-amber-50 text-gray-700 focus:outline-none" placeholder="예: 국민 / 123456-78-901234 / 홍길동" oninput="handleMessageTemplateChange()">
                     <textarea id="generatedTextArea" aria-label="자동 생성 안내 문자" class="w-full h-32 text-xs p-2 border border-gray-300 rounded bg-white font-mono leading-relaxed resize-none focus:outline-none" readonly></textarea>
                 </div>
             </div>
@@ -1376,8 +1376,8 @@
             }
             area.innerHTML = combined.rows.map(item => `
                 <div class="flex justify-between text-slate-600 font-black text-xs">
-                    <span>${escapeHtml(item.name)}${item.isPrimary ? ' 현재 계산' : ''}</span>
-                    <span class="font-mono">${item.amount.toLocaleString()}원</span>
+                    <span>${escapeHtml(item.name)}${item.isPrimary ? ' 조정 반영액' : ''}</span>
+                    <span class="font-mono ${item.amount < 0 ? 'negative' : item.amount > 0 ? 'positive' : 'neutral'}">${formatSignedAmount(item.amount)}</span>
                 </div>
             `).join('');
             return combined.total;
@@ -1401,7 +1401,7 @@
         }
         function formatSignedAmount(amount = 0) {
             const value = Number(amount) || 0;
-            return `${value > 0 ? '+' : ''}${value.toLocaleString()}원`;
+            return `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('ko-KR')}원`;
         }
         function syncLegacyAdjustmentInput() {
             const input = document.getElementById('adjustment');
@@ -1433,13 +1433,13 @@
         }
         function buildAdjustmentMessageLines(items = collectAdjustmentItems()) {
             const normalized = normalizeAdjustmentItems(items);
-            if (!normalized.length) return ['이월·초과금 조정은 없습니다.'];
+            if (!normalized.length) return [];
             return normalized.map(item => `${item.label}: ${formatSignedAmount(item.amount)}`);
         }
         function buildAdjustmentSummaryRowsHtml(items = collectAdjustmentItems(), extraItems = []) {
             const rows = [...normalizeAdjustmentItems(items), ...normalizeAdjustmentItems(extraItems)];
             if (!rows.length) return '<div class="flex justify-between text-slate-400 font-bold text-sm"><span>이월·초과금 조정</span><span>0원</span></div>';
-            return rows.map(item => `<div class="flex justify-between gap-4 ${getAdjustmentTextClass(item.amount)} font-bold text-sm"><span class="min-w-0 truncate">${escapeHtml(item.label)}</span><span class="shrink-0 font-mono tabular-nums">${formatSignedAmount(item.amount)}</span></div>`).join('');
+            return rows.map(item => `<div class="flex justify-between gap-4 ${getAdjustmentTextClass(item.amount)} font-bold text-sm"><span class="adjustment-description">${escapeHtml(item.label)}</span><span class="shrink-0 font-mono tabular-nums">${formatSignedAmount(item.amount)}</span></div>`).join('');
         }
         function renderAdjustmentSummary(items = collectAdjustmentItems(), options = {}) {
             const row = document.getElementById('dispAdjRow');
@@ -1451,8 +1451,8 @@
             if (!rows.length) rows.push({ label: '이월·초과금 조정', amount: 0 });
             row.className = 'space-y-1';
             row.innerHTML = rows.map((item, index) => `
-                <div class="flex justify-between gap-4 text-sm font-bold ${getAdjustmentTextClass(item.amount)}">
-                    <span class="min-w-0 truncate">${escapeHtml(item.label)}</span>
+                <div class="flex justify-between gap-4 text-sm font-bold ${getAdjustmentTextClass(item.amount)} ${item.amount < 0 ? 'negative' : item.amount > 0 ? 'positive' : 'neutral'}">
+                    <span class="adjustment-description">${escapeHtml(item.label)}</span>
                     <span class="shrink-0 font-mono tabular-nums" ${rows.length === 1 ? 'id="dispAdj"' : ''}>${formatSignedAmount(item.amount)}</span>
                 </div>`).join('') + (rows.length > 1 ? `
                 <div class="mt-1 flex justify-between gap-4 border-t border-dashed border-slate-200 pt-1.5 text-sm font-black ${getAdjustmentTextClass(total)}">
@@ -1470,13 +1470,15 @@
             ];
             if (options.intro) lines.push(options.intro, '');
             combined.rows.forEach(item => {
-                lines.push(`${item.name} 학생 ${month}월 수강료는 ${item.amount.toLocaleString()} 원 입니다.`);
+                lines.push(`${item.name} 학생 ${month}월 반영 금액: ${formatSignedAmount(item.amount)}`);
             });
-            if (combined.rows.length > 1) lines.push('', `총 납부 금액은 ${combined.total.toLocaleString()} 원입니다.`);
-            if (!options.hideAdjustment) lines.push('', ...buildAdjustmentMessageLines(options.adjustmentItems));
+            const details = options.hideAdjustment ? [] : buildAdjustmentMessageLines(options.adjustmentItems);
+            if (options.discountLine) details.unshift(options.discountLine);
+            if (details.length) lines.push('', `${primaryName} 학생 금액에 포함된 내역`, ...details);
+            lines.push('', FeeNoticeTotals.message(combined.total, '합산 납부액'));
             if (templateType === 'first') lines.push('', buildFirstRegistrationGuideText());
-            lines.push('', buildPaymentGuideText());
             if (options.footer) lines.push('', options.footer);
+            if (combined.total > 0) lines.push('', buildPaymentGuideText());
             lines.push('', '감사합니다.');
             return lines.join('\n');
         }
@@ -1488,13 +1490,24 @@
             return Math.min(100, Math.max(0, value));
         }
         function formatDiscountRate(rate = getDiscountRate()) {
-            return Number.isInteger(rate) ? String(rate) : rate.toFixed(1).replace(/\.0$/, '');
+            return String(rate);
         }
         function getPercentDiscountInfo(baseAmount = 0) {
-            const rate = getDiscountRate();
-            const safeBase = Math.max(0, parseFloat(baseAmount) || 0);
-            const amount = rate > 0 ? Math.round(safeBase * rate / 100) : 0;
-            return { rate, amount, discountedBase: Math.max(0, safeBase - amount) };
+            return FeeNoticeTotals.discount(baseAmount, getDiscountRate());
+        }
+        function renderNoticeTotal(amount, label, pendingText) {
+            const total = document.getElementById('dispTotal');
+            const info = FeeNoticeTotals.describe(amount, label);
+            const heading = total.previousElementSibling;
+            heading.textContent = info.label;
+            if (info.note) {
+                const note = document.createElement('small');
+                note.className = 'notice-balance-note';
+                note.textContent = info.note;
+                heading.append(note);
+            }
+            total.textContent = pendingText || info.value;
+            total.parentElement.dataset.balance = info.state;
         }
         function updateDiscountSummaryRow(discountInfo = getPercentDiscountInfo(0)) {
             const row = document.getElementById('dispDiscountRow');
@@ -1506,7 +1519,7 @@
         }
         function getDiscountMessageLine(discountInfo = getPercentDiscountInfo(0)) {
             if (!discountInfo.amount) return '';
-            return `${formatDiscountRate(discountInfo.rate)}% 할인 ${discountInfo.amount.toLocaleString()}원이 반영되어 있습니다.`;
+            return `${formatDiscountRate(discountInfo.rate)}% 할인: ${formatSignedAmount(-discountInfo.amount)}`;
         }
         function getAdjustmentTextClass(value) {
             const amount = parseFloat(value) || 0;
@@ -1672,12 +1685,12 @@
             // A confirmed zero is a free lesson, not a missing price.
             if (Number.isFinite(amount)) return amount;
             const billedHours = hours > 0 ? hours : getAccessScheduledHours(start, end);
-            return hourlyRate > 0 && billedHours > 0 ? Math.round(hourlyRate * billedHours) : 0;
+            return hourlyRate > 0 && billedHours > 0 ? Math.round(hourlyRate * billedHours) : null;
         }
         function normalizeHistoryRecord(item) {
             const attendanceType = item.attendanceType || classifyHistoryAttendance(item.attend, item.subject);
-            const originalAmount = Object.prototype.hasOwnProperty.call(item, 'originalAmount')
-                ? parsePaymentMoney(item.originalAmount) : parsePaymentMoney(item.amount);
+            const sourceAmount = Object.prototype.hasOwnProperty.call(item, 'originalAmount') ? item.originalAmount : item.amount;
+            const originalAmount = Number.isFinite(sourceAmount) ? sourceAmount : parsePaymentMoney(sourceAmount);
             const hourlyRate = parseFloat(item.hourlyRate) || 0;
             return {
                 ...item,
@@ -1893,7 +1906,7 @@
             if (paymentType === 'transferSchool') return '아래 계좌로 입금 부탁드립니다.\n기업 / 992-019767-01-011 / 예금주: 김용찬 에스(S)학원';
             if (paymentType === 'transferCustom') {
                 const customAccount = (document.getElementById('customTransferAccount')?.value || '').trim();
-                return customAccount ? `아래 계좌로 입금 부탁드립니다.\n${customAccount}` : '아래 계좌로 입금 부탁드립니다.\n계좌 정보를 입력해주세요.';
+                return customAccount ? `아래 계좌로 입금 부탁드립니다.\n${customAccount}` : '';
             }
             return '학부모님 연락처로 결제링크 발송드리겠습니다.';
         }
@@ -1909,27 +1922,27 @@
             const discountLine = getDiscountMessageLine(discountInfo);
             if (collectSiblingRows().length) {
                 document.getElementById('generatedTextArea').value = buildCombinedInfoMessage(name, primaryTotal, month, adjustment, {
-                    footer: discountLine,
+                    discountLine,
                     adjustmentItems: collectAdjustmentItems()
                 });
                 return;
             }
             const templateType = document.getElementById('messageTemplateType')?.value || 'general';
-            const totalStr = primaryTotal.toLocaleString();
             const lines = [
-                '※전체 재원생 수강료 안내※',
-                '안녕하세요 에스학원입니다.',
-                '수강료 안내 드립니다.',
-                '',
-                `${name} 학생 ${month}월 수업 수강료는 ${totalStr} 원 입니다.`,
-                '',
-                ...buildAdjustmentMessageLines()
+                '안녕하세요. 에스에듀 반포관입니다.',
+                `${name} 학생의 ${month}월 수강료를 안내드립니다.`,
+                ''
             ];
-            if (templateType === 'first') {
-                lines.push('', buildFirstRegistrationGuideText());
+            const adjustments = buildAdjustmentMessageLines();
+            if (adjustments.length || discountLine) {
+                lines.push(`수강료 소계: ${totalAmount.toLocaleString('ko-KR')}원`);
+                if (discountLine) lines.push(discountLine);
+                lines.push(...adjustments, '');
             }
-            if (discountLine) lines.push(discountLine);
-            lines.push('', buildPaymentGuideText(), '', '감사합니다.');
+            lines.push(FeeNoticeTotals.message(primaryTotal, currentTab === 'manual' ? '최종 납부액' : '예상 납부액'));
+            if (templateType === 'first') lines.push('', buildFirstRegistrationGuideText());
+            if (primaryTotal > 0) lines.push('', buildPaymentGuideText());
+            lines.push('', '감사합니다.');
             document.getElementById('generatedTextArea').value = lines.join('\n');
         }
         function updateHistoryInfoText(summary, discountInfo = getPercentDiscountInfo(summary.totalAmount)) {
@@ -1940,7 +1953,7 @@
             const finalTotal = discountInfo.discountedBase + summary.adjustment;
             const discountLine = getDiscountMessageLine(discountInfo);
             const adjustmentLine = buildAdjustmentMessageLines().join('\n');
-            const text = `안녕하세요. 에스에듀 반포관입니다.\n\n${name} 학생의 ${month}월 수업 이력을 안내드립니다.\n${todayText} 기준 현재까지 입력된 수업은 총 ${summary.totalCount}회 (${summary.totalHours.toLocaleString()}시간)이며,\n누적 수업 금액은 ${summary.totalAmount.toLocaleString()}원입니다.${discountLine ? `\n${discountLine}` : ''}\n${adjustmentLine}\n따라서 현재까지 반영 금액은 ${finalTotal.toLocaleString()}원입니다.\n\n확인 부탁드리며, 수정이 필요한 내용이 있으시면 편하게 말씀해주세요.\n감사합니다.`;
+            const text = `안녕하세요. 에스에듀 반포관입니다.\n\n${name} 학생의 ${month}월 수업 이력을 안내드립니다.\n${todayText} 기준 현재까지 입력된 수업은 총 ${summary.totalCount}회 (${summary.totalHours.toLocaleString()}시간)이며,\n누적 수업 금액은 ${summary.totalAmount.toLocaleString()}원입니다.${discountLine ? `\n${discountLine}` : ''}\n${adjustmentLine}\n${FeeNoticeTotals.message(finalTotal, '현재까지 반영 금액')}\n\n확인 부탁드리며, 수정이 필요한 내용이 있으시면 편하게 말씀해주세요.\n감사합니다.`;
             document.getElementById('generatedTextArea').value = text;
         }
         function handleDiscountRateInput() {
@@ -2258,7 +2271,7 @@
                 const selector = currentTab === 'auto' ? '#autoList .auto-row' : (currentTab === 'select' ? '#selectList .select-row' : '#manualList .manual-row');
                 document.querySelectorAll(selector).forEach((row, rowIndex) => {
                     const rawName = row.querySelector('.sub-name').value;
-                    const rate = parseFloat(row.querySelector('.sub-rate').value) || 0;
+                    const rate = parseFloat(row.querySelector('.sub-rate').value);
                     let count = parseFloat(row.querySelector('.sub-count').value) || 0;
                     let rowTotal = 0;
                     let detailStr = '';
@@ -2269,6 +2282,10 @@
                         durationHours = parseFloat(row.querySelector('.sub-time').value) || 0;
                         rowTotal = calculateRateTotal(count, durationHours, rate, rateMode, row.dataset.legacyAggregate === "true");
                         detailStr = buildRateDetail(count, durationHours, rate, rateMode, '월');
+                        if (count > 0 && FeeCalendarCore.lessonAmount(rate, durationHours, rateMode) === null) {
+                            detailStr = '단가·시간 확인 필요';
+                            rowTotal = null;
+                        }
                         manualTime = durationHours ? `${durationHours}시간` : '';
                     } else {
                         rowTotal = calculateRateTotal(count, durationHours, rate, rateMode, row.dataset.legacyAggregate === "true");
@@ -2282,7 +2299,7 @@
                         const timeDisplay = info.timeText ? `<span class="time-badge badge-base text-optical-center mr-1">${escapeHtml(info.timeText)}</span>` : '';
                         receiptRows.push({
                             sortMeta: getSubjectSortMeta(rawName, durationHours, rowIndex),
-                            html: `<tr class="border-b border-dashed border-gray-200 last:border-0"><td class="py-2 pl-1 pr-2 align-top no-wrap-cell"><div class="flex items-center flex-wrap gap-y-1 mb-0.5"><span class="font-extrabold text-gray-800 text-base mr-1">${escapeHtml(info.mainName)}</span>${timeDisplay}${badges}</div><div class="text-xs text-gray-500 pl-0.5">${detailStr}</div></td><td class="py-2 pr-1 text-right font-mono text-base font-black text-gray-800 align-top pt-1.5">${rowTotal.toLocaleString()}원</td></tr>`
+                            html: `<tr class="border-b border-dashed border-gray-200 last:border-0"><td class="py-2 pl-1 pr-2 align-top no-wrap-cell"><div class="flex items-center flex-wrap gap-y-1 mb-0.5"><span class="font-extrabold text-gray-800 text-base mr-1">${escapeHtml(info.mainName)}</span>${timeDisplay}${badges}</div><div class="text-xs text-gray-500 pl-0.5">${detailStr}</div></td><td class="py-2 pr-1 text-right font-mono text-base font-black text-gray-800 align-top pt-1.5">${rowTotal === null ? '확인 필요' : rowTotal.toLocaleString() + '원'}</td></tr>`
                         });
                         if(currentTab === 'auto') {
                             const rowId = row.id.replace('arow-', '');
@@ -2319,7 +2336,7 @@
             updateDiscountSummaryRow(discountInfo);
             const primaryTotal = discountInfo.discountedBase + adj;
             const displayTotal = renderSiblingSummary(name, primaryTotal);
-            document.getElementById('dispTotal').innerText = displayTotal.toLocaleString() + '원';
+            renderNoticeTotal(displayTotal, '최종 납부액');
             renderCommonReceiptCalendar(allEvents);
             updateInfoText(subtotal, adj);
         }
@@ -2708,6 +2725,7 @@
             const paidSummary = totalPaid > 0 ? `<div class="payment-summary-row text-purple-600"><span>기납부 총액</span><span>-${totalPaid.toLocaleString()}원</span></div>` : '';
             const summaryHtml = `<div class="payment-summary-list"><div class="payment-summary-row text-gray-700"><span>수강료 소계</span><span>${totalTuition.toLocaleString()}원</span></div>${discountRow}${percentDiscountRow}${adjustmentSummary}${paidSummary}</div><div class="payment-balance-row"><span class="text-lg font-black text-gray-800">미납/차액 합계</span><strong id="dispTotal" class="${balance > 0 ? 'text-red-600' : 'text-blue-600'}">${balance.toLocaleString()}원</strong></div>`;
             document.getElementById('priceSummaryArea').innerHTML = summaryHtml;
+            renderNoticeTotal(balance, '추가 납부액');
             document.getElementById('priceSummaryArea').classList.remove('hidden');
         }
         // (이력 확인 로직 생략 - V43와 동일)
@@ -2887,7 +2905,7 @@
             }
 
             const discountInfo = getPercentDiscountInfo(summary.totalAmount);
-            const discountRow = discountInfo.amount > 0 ? `<div class="flex justify-between text-rose-500 font-bold text-sm"><span>퍼센트 할인 (${formatDiscountRate(discountInfo.rate)}%)</span><span>-${discountInfo.amount.toLocaleString()}원</span></div>` : '';
+            const discountRow = discountInfo.amount > 0 ? `<div class="history-discount flex justify-between text-rose-500 font-bold text-sm"><span>퍼센트 할인 (${formatDiscountRate(discountInfo.rate)}%)</span><span>-${discountInfo.amount.toLocaleString()}원</span></div>` : '';
             const finalTotal = discountInfo.discountedBase + adjustment;
             summaryArea.innerHTML = `<div class="border-t-2 border-gray-200 pt-3 space-y-2 mb-5">
                 <div class="flex justify-between text-gray-600 font-bold text-sm"><span>현재까지 입력 수업</span><span>${summary.totalCount}회 / ${summary.totalHours.toLocaleString()}시간</span></div>
@@ -2900,6 +2918,7 @@
                 <span class="text-base font-black text-gray-800">현재까지 발생 금액</span>
                 <span id="dispTotal" class="text-3xl font-black text-green-600">${finalTotal.toLocaleString()}원</span>
             </div>`;
+            renderNoticeTotal(finalTotal, '현재까지 발생 금액');
             summaryArea.classList.remove('hidden');
 
             renderCommonReceiptCalendar(monthHistory.map(item => ({
@@ -3080,8 +3099,9 @@
             if (collectSiblingRows().length) {
                 return buildCombinedInfoMessage(getGuideEstimateStudentLabel(rows), summary.total, month, 0, {
                     intro: `${month}월 수강료는 최근 수업 참석 현황을 바탕으로 추산한 대략 금액입니다.`,
-                    adjustmentItems: collectAdjustmentItems(),
-                    footer: [discountLine, '정확한 금액은 실제 수업 진행 내역에 따라 조정될 수 있습니다.'].filter(Boolean).join('\n')
+                    adjustmentItems: [...collectAdjustmentItems(), ...(summary.adjustment ? [{ label: '학생별 이월·초과금', amount: summary.adjustment }] : [])],
+                    discountLine,
+                    footer: '정확한 금액은 실제 수업 진행 내역에 따라 조정될 수 있습니다.'
                 });
             }
             const templateType = document.getElementById('messageTemplateType')?.value || 'general';
@@ -3095,13 +3115,14 @@
             rows.forEach(item => {
                 const name = getGuideEstimateRowName(item, rows);
                 const adjustmentText = formatCarryoverAdjustment(item.adjustment);
-                lines.push(`${name} 학생: 추산 수강료 ${item.baseAmount.toLocaleString()}원, ${adjustmentText}, 안내 금액 ${item.total.toLocaleString()}원`);
+                lines.push(`${name} 학생: 추산 수강료 ${item.baseAmount.toLocaleString()}원, ${adjustmentText}, 개별 소계 ${item.total.toLocaleString()}원`);
             });
             lines.push('', ...buildAdjustmentMessageLines());
             if (discountLine) lines.push(discountLine);
-            lines.push('', `총 안내 금액은 ${summary.total.toLocaleString()}원입니다.`);
+            lines.push('', FeeNoticeTotals.message(summary.total, '전체 안내 금액'));
             if (templateType === 'first') lines.push('', buildFirstRegistrationGuideText());
-            lines.push('', buildPaymentGuideText(), '', '정확한 금액은 실제 수업 진행 내역에 따라 조정될 수 있습니다.', '감사합니다.');
+            if (summary.total > 0) lines.push('', buildPaymentGuideText());
+            lines.push('', '정확한 금액은 실제 수업 진행 내역에 따라 조정될 수 있습니다.', '감사합니다.');
             return lines.join('\n');
         }
         function renderGuideEstimate() {
@@ -3156,7 +3177,7 @@
             updateDiscountSummaryRow(discountInfo);
             renderAdjustmentSummary(collectAdjustmentItems(), { extraAmount: summary.adjustment, extraLabel: '학생별 이월·초과금' });
             const displayTotal = renderSiblingSummary(label, summary.total);
-            document.getElementById('dispTotal').innerText = displayTotal.toLocaleString() + '원';
+            renderNoticeTotal(displayTotal, '전체 안내 금액');
             if (isReceiptCalendarDetailsHidden()) renderPlainReceiptCalendar();
             updateReceiptCalendarVisibility();
             document.getElementById('receiptGuideList').innerHTML = `<li><b>추산 기준:</b> 최근 수업 참석 현황을 바탕으로 계산된 대략 금액입니다.</li>` + normalizeGuideMessages(guideMessages).filter(item => item.text).map(item => `<li><b>${escapeHtml(item.title)}:</b> ${escapeHtml(item.text)}</li>`).join('');
@@ -3168,7 +3189,7 @@
             const month = parseInt(document.getElementById('targetMonth').value, 10) || (new Date().getMonth() + 1);
             return `${year}-${String(month).padStart(2, '0')}-01`;
         }
-        function normalizeWeekdayList(value, fallback = [1]) {
+        function normalizeWeekdayList(value, fallback = []) {
             const source = Array.isArray(value) ? value : [value];
             const days = source.map(day => parseInt(day, 10)).filter(day => Number.isFinite(day) && day >= 0 && day <= 6);
             const unique = Array.from(new Set(days));
@@ -3176,9 +3197,9 @@
         }
         function addFirstRegRow(nameVal = '', weekdayVal = [1], hoursVal = 3, rateVal = '', startDateVal = '', rateModeVal = 'perClass') {
             const id = generateSafeId();
-            const safeWeekdays = normalizeWeekdayList(weekdayVal);
+            const safeWeekdays = normalizeWeekdayList(weekdayVal, Array.isArray(weekdayVal) ? [] : [1]);
             const safeHours = parseFloat(hoursVal) || '';
-            const safeRate = parseInt(rateVal, 10) || '';
+            const safeRate = rateVal !== '' && rateVal != null && Number.isFinite(Number(rateVal)) ? Number(rateVal) : '';
             const startDate = startDateVal || getDefaultFirstRegStartDate();
             const dayButtons = ['일', '월', '화', '수', '목', '금', '토'].map((label, index) => `<div><input type="checkbox" id="first-${id}-${index}" value="${index}" class="first-weekday hidden" ${safeWeekdays.includes(index) ? 'checked' : ''} onchange="renderFirstRegistrationView()"><label for="first-${id}-${index}" class="block w-8 h-8 rounded-full border border-gray-300 text-center leading-7 text-xs cursor-pointer select-none text-gray-400 hover:bg-white hover:border-rose-500 font-bold">${label}</label></div>`).join('');
             const html = `<div class="bg-white p-4 border border-rose-100 rounded-lg shadow-sm relative first-reg-row" id="frow-${id}">
@@ -3209,8 +3230,9 @@
                 const rate = parseFloat(row.querySelector('.sub-rate')?.value) || 0;
                 const rateMode = getRowRateMode(row, 'perClass');
                 const startDate = row.querySelector('.first-start-date')?.value || '';
-                return { name: name.trim(), weekdays: normalizeWeekdayList(weekdays), hours, rate, rateMode, startDate, index, legacyAggregate: row.dataset.legacyAggregate === "true" };
-            }).filter(item => includeBlank || item.name || item.rate || item.startDate);
+                const rateKnown = row.querySelector('.sub-rate').value !== '';
+                return { name: name.trim(), weekdays: normalizeWeekdayList(weekdays), hours, rate, rateKnown, rateMode, startDate, index, legacyAggregate: row.dataset.legacyAggregate === "true" };
+            }).filter(item => includeBlank || item.name || item.rateKnown);
         }
         function getFirstRegistrationMonthDates(row) {
             const year = parseInt(document.getElementById('targetYear').value, 10) || new Date().getFullYear();
@@ -3219,14 +3241,14 @@
             const start = row.startDate ? new Date(`${row.startDate}T00:00:00`) : new Date(year, month - 1, 1);
             const startDay = start.getFullYear() === year && start.getMonth() === month - 1 ? start.getDate() : (start > new Date(year, month - 1, lastDate) ? lastDate + 1 : 1);
             const dates = [];
-            const weekdays = normalizeWeekdayList(row.weekdays || row.weekday);
+            const weekdays = normalizeWeekdayList(row.weekdays ?? row.weekday);
             for (let day = Math.max(1, startDay); day <= lastDate; day++) {
                 if (weekdays.includes(new Date(year, month - 1, day).getDay())) dates.push(day);
             }
             return dates;
         }
         function getFirstRegistrationBillingCount(row) {
-            return normalizeWeekdayList(row.weekdays || row.weekday).length * 4;
+            return normalizeWeekdayList(row.weekdays ?? row.weekday).length * 4;
         }
         function renderFirstRegistrationCalendar(events) {
             const year = parseInt(document.getElementById('targetYear').value, 10) || new Date().getFullYear();
@@ -3256,15 +3278,15 @@
                 '',
                 '첫 등록 수강료는 선택한 수업 요일 수를 기준으로 4주치 금액이 책정됩니다.'
             ];
-            combined.rows.forEach(item => {
-                lines.push(`${item.name} 학생 ${month}월 첫 등록 안내 금액은 ${item.amount.toLocaleString()} 원입니다.`);
-            });
-            if (combined.rows.length > 1) lines.push('', `총 납부 금액은 ${combined.total.toLocaleString()} 원입니다.`);
+            lines.push('', `${primaryName} 학생 ${month}월 수강료 소계: ${(discountInfo.discountedBase + discountInfo.amount).toLocaleString('ko-KR')}원`);
             const discountLine = getDiscountMessageLine(discountInfo);
             if (discountLine) lines.push(discountLine);
-            lines.push('', ...buildAdjustmentMessageLines());
+            lines.push(...buildAdjustmentMessageLines());
+            for (const item of combined.rows.slice(1)) lines.push(`${item.name} 학생: ${formatSignedAmount(item.amount)}`);
+            lines.push('', FeeNoticeTotals.message(combined.total, combined.rows.length > 1 ? '합산 납부액' : '최종 납부액'));
             lines.push('', '월말 정산 작업을 통해 실제 진행 수업 기준의 초과금 또는 이월금을 다음 달 수강료에 반영합니다.');
-            lines.push('', buildPaymentGuideText(), '', '감사합니다.');
+            if (combined.total > 0) lines.push('', buildPaymentGuideText());
+            lines.push('', '감사합니다.');
             return lines.join('\n');
         }
         function renderFirstRegistrationView() {
@@ -3291,7 +3313,7 @@
                 dates.forEach(day => calendarEvents.push({ day, name: info.mainName || row.name || '수업', rawName: row.name, durationHours: row.hours }));
                 const badges = buildSubjectBadges(info);
                 const timeDisplay = row.hours ? `<span class="time-badge badge-base text-optical-center mr-1">${row.hours}시간</span>` : '';
-                const weekdayName = normalizeWeekdayList(row.weekdays || row.weekday).map(day => ['일', '월', '화', '수', '목', '금', '토'][day]).join('/');
+                const weekdayName = normalizeWeekdayList(row.weekdays ?? row.weekday).map(day => ['일', '월', '화', '수', '목', '금', '토'][day]).join('/');
                 const dateText = dates.length ? `${dates.join(', ')}일` : '이번 달 표시 일정 없음';
                 return {
                     sortMeta: getSubjectSortMeta(row.name, row.hours, index),
@@ -3307,7 +3329,7 @@
             updateDiscountSummaryRow(discountInfo);
             const primaryTotal = discountInfo.discountedBase + adj;
             const displayTotal = renderSiblingSummary(name, primaryTotal);
-            document.getElementById('dispTotal').innerText = displayTotal.toLocaleString() + '원';
+            renderNoticeTotal(displayTotal, '최종 납부액');
             renderCommonReceiptCalendar(calendarEvents);
             renderFirstRegistrationCalendar(calendarEvents);
             document.getElementById('receiptGuideList').innerHTML = `<li><b>첫 등록:</b> 첫 등록 수강료는 선택한 요일 수 × 4주 기준으로 책정됩니다.</li><li><b>월말 정산:</b> 월말 정산 작업을 통해 실제 진행 수업 기준의 초과금 또는 이월금을 다음 달 수강료에 반영합니다.</li>` + normalizeGuideMessages(guideMessages).filter(item => item.text).map(item => `<li><b>${escapeHtml(item.title)}:</b> ${escapeHtml(item.text)}</li>`).join('');
@@ -3871,7 +3893,7 @@
                 selectRows: collectCoreRows('#selectList .select-row', row => { const id = row.id.replace('srow-', ''); return { name: row.querySelector('.sub-name').value || '', hours: getBillableDuration(row, row.querySelector('.sub-name').value || '', 0), rateMode: getRowRateMode(row, 'perClass'), rate: parseFloat(row.querySelector('.sub-rate').value) || 0, dates: Array.from(selectRowDates[id] || []).map(n => parseInt(n, 10)) }; }),
                 manualRows: collectCoreRows('#manualList .manual-row', row => ({ name: row.querySelector('.sub-name').value || '', time: parseFloat(row.querySelector('.sub-time').value) || 0, count: parseFloat(row.querySelector('.sub-count').value) || 0, rateMode: getRowRateMode(row, 'perHour'), rate: parseFloat(row.querySelector('.sub-rate').value) || 0 })),
                 guideRows: collectGuideEstimateRows().map(item => ({ name: item.name, baseAmount: item.baseAmount, adjustment: item.adjustment })),
-                firstRows: collectFirstRegistrationRows(true).map(item => ({ name: item.name, weekdays: item.weekdays, hours: item.hours, rateMode: item.rateMode, rate: item.rate, startDate: item.startDate, legacyAggregate: item.legacyAggregate })),
+                firstRows: collectFirstRegistrationRows(true).map(item => ({ name: item.name, weekdays: item.weekdays, hours: item.hours, rateMode: item.rateMode, rate: item.rate, ...(item.rateKnown ? {} : { rateKnown: false }), startDate: item.startDate, legacyAggregate: item.legacyAggregate })),
                 ttRows: (ttData || []).map(item => ({ day: parseInt(item.day, 10) || 0, subject: item.subject || '', start: parseInt(item.start, 10) || 0, duration: parseInt(item.duration, 10) || 1, rateMode: normalizeRateMode(item.rateMode, 'perClass'), price: parseInt(item.price, 10) || 0, manualDates: Array.from(item.manualDates || []).map(n => parseInt(n, 10)).filter(n => !isNaN(n)) })),
                 historyData: JSON.parse(JSON.stringify(historyData || [])),
                 aiData: JSON.parse(JSON.stringify(aiData || [])),
@@ -4029,7 +4051,7 @@
             });
             if (!document.querySelector('#guideEstimateList .guide-estimate-row')) addGuideEstimateRow();
             (data.firstRows || []).forEach(rowData => {
-                addFirstRegRow(rowData.name || '', rowData.weekdays || rowData.weekday || [1], rowData.hours || '', rowData.rate || '', rowData.startDate || '', normalizeRateMode(rowData.rateMode, 'perClass'));
+                addFirstRegRow(rowData.name || '', rowData.weekdays ?? rowData.weekday ?? [1], rowData.hours || '', rowData.rateKnown === false || (!rowData.name && !rowData.rateKnown && !rowData.rate) ? '' : (rowData.rate ?? ''), rowData.startDate || '', normalizeRateMode(rowData.rateMode, 'perClass'));
                 document.querySelector('#firstRegList .first-reg-row:last-child').dataset.legacyAggregate=String(rowData.legacyAggregate ?? (Number(data.version || 0) < 8));
             });
             if (!document.querySelector('#firstRegList .first-reg-row')) addFirstRegRow();
@@ -4361,26 +4383,27 @@
         switchTab = function(tab){ __origSwitchTab(tab); showTabHelp(tab); updateCoreDataArea(tab); };
     </script>
     <link rel="stylesheet" href="fee-ui.css?v=20261004-planning">
+    <script src="notice-totals.js?v=20261212-settlement"></script>
     <script src="financial-sources-core.js?v=20261204-confirmed-session"></script>
     <script src="fee-ui.js?v=20260930-funds"></script>
     <script src="discount-core.js?v=20261013-discount"></script>
     <script src="record-history.js?v=20261025-versions"></script>
     <script src="progress-core.js?v=20261104-prior-makeup"></script>
-    <script src="progress-ui.js?v=20261204-auto-financial"></script>
+    <script src="progress-ui.js?v=20261212-settlement"></script>
     <link rel="stylesheet" href="workspace-ui.css?v=20260918">
     <script src="workspace-ui.js?v=20260930-layout-compact"></script>
     <script src="subject-icons.js?v=20260930-compact"></script>
     <script src="teacher-profiles.js?v=20261017-readable"></script>
     <script src="school-icons.js?v=20260930"></script>
-    <script src="calendar-core.js?v=20261104-prior-makeup"></script>
+    <script src="calendar-core.js?v=20261212-settlement"></script>
     <script src="selection-ui.js?v=20261202-shared-selection"></script>
     <script src="month-picker.js?v=20261202-month-picker"></script>
-    <link rel="stylesheet" href="calendar-workspace.css?v=20261106-paper">
-    <script src="calendar-workspace.js?v=20261212-export"></script>
+    <link rel="stylesheet" href="calendar-workspace.css?v=20261212-settlement">
+    <script src="calendar-workspace.js?v=20261212-settlement"></script>
     <script src="temporary-lessons.js?v=20261202-shared-selection"></script>
-    <script src="calendar-dialogs.js?v=20261204-auto-financial"></script>
+    <script src="calendar-dialogs.js?v=20261212-settlement"></script>
     <link rel="stylesheet" href="financial-sources.css?v=20260930-funds">
-    <script src="financial-sources.js?v=20261204-auto-financial"></script>
+    <script src="financial-sources.js?v=20261212-settlement"></script>
     <script src="progress-actions.js?v=20261027-draft-financial"></script>
     <script src="prior-notice.js?v=20261104-prior-makeup"></script>
     <link rel="stylesheet" href="prior-notice.css?v=20261003-usage-audit">

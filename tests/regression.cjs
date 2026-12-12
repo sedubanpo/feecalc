@@ -13,7 +13,7 @@ const evidence = process.env.EVIDENCE_ROOT;
     if (req.url === '/baseline') { res.setHeader('Content-Type','text/html'); res.end(execFileSync('git',['show','5571e45:index.html'],{cwd:root})); return; }
     const file = path.join(root, req.url === '/' ? 'index.html' : req.url.split('?')[0]);
     if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
-    try { if(file.endsWith('.svg'))res.setHeader('Content-Type','image/svg+xml'); if(file.endsWith('.png'))res.setHeader('Content-Type','image/png'); res.end(fs.readFileSync(file)); } catch { res.writeHead(404).end(); }
+    try { if(file.endsWith('.css'))res.setHeader('Content-Type','text/css'); if(/\.m?js$/.test(file))res.setHeader('Content-Type','text/javascript'); if(file.endsWith('.svg'))res.setHeader('Content-Type','image/svg+xml'); if(file.endsWith('.png'))res.setHeader('Content-Type','image/png'); res.end(fs.readFileSync(file)); } catch { res.writeHead(404).end(); }
   }).listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   const browser = await chromium.launch({headless: true, executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
@@ -95,12 +95,17 @@ const evidence = process.env.EVIDENCE_ROOT;
     });
     await check('save snapshot and duplicate submission guard (mock RPC)',async()=>{
       const data=await page.evaluate(async()=>{
+        applyCalculatorState({currentTab:'manual',studentId:'qa',studentName:'검증학생',targetYear:2026,targetMonth:8,
+          manualRows:[{name:'수학',rateMode:'perHour',rate:30000,time:2,count:4}]});
         const originalClient=supabaseClient, originalSettings=saveSharedAppSettingsToServer, originalRefresh=refreshServerRecordList;
         document.getElementById('studentName').value='검증학생';syncStudentMatch(false);
-        let release;const calls=[];refreshServerRecordList=async()=>{};
-        supabaseClient={rpc:async(name,params)=>{if(!name.includes('update_record'))return{data:[]};calls.push({name,params});await new Promise(r=>release=r);return{data:{record_id:'test',saved_at:new Date().toISOString()}};}};
+        let release, started;const saving = new Promise(resolve=>started=resolve);const calls=[];refreshServerRecordList=async()=>{};
+        supabaseClient={rpc:async(name,params)=>{if(!name.includes('update_record'))return{data:[]};calls.push({name,params});started();await new Promise(r=>release=r);return{data:{record_id:'test',saved_at:new Date().toISOString()}};}};
         currentLoadedRecordId='before';const amount=document.getElementById('dispTotal').innerText;
-        const first=saveServerRecord('update');const second=saveServerRecord('update');document.getElementById('dispTotal').innerText='999원';release();await Promise.all([first,second]);
+        const first=saveServerRecord('update');
+        // Wait for the cross-tab Web Lock before changing the page under the queued save.
+        await Promise.race([saving,first.then(()=>{throw Error('First save did not reach the RPC');})]);
+        const second=saveServerRecord('update');document.getElementById('dispTotal').innerText='999원';release();await Promise.all([first,second]);
         supabaseClient=originalClient;saveSharedAppSettingsToServer=originalSettings;refreshServerRecordList=originalRefresh;
         return {count:calls.length,id:calls[0].params.p_record_id,total:calls[0].params.p_total_text,amount};
       }); assert.equal(data.count,1);assert.equal(data.id,'before');assert.equal(data.total,data.amount);
@@ -117,8 +122,9 @@ const evidence = process.env.EVIDENCE_ROOT;
     });
     await check('select cutoff and keyboard exclusion',async()=>{
       await page.evaluate(()=>applyCalculatorState({currentTab:'select',studentName:'검증학생',targetYear:2026,targetMonth:8,selectRows:[{name:'수학-개별(검증)-2h',hours:2,rate:62500,dates:[1,8,15,22]}]}));
-      await page.locator('#selectCutoffDay').fill('15');
-      await page.evaluate(()=>applySelectCutoff());
+      await page.locator('#selectCutoffDateTrigger').click();
+      await page.getByRole('button',{name:'2026-08-15 계산 종료일',exact:true}).click();
+      await page.getByRole('button',{name:'선택일까지 계산',exact:true}).click();
       assert.equal(await page.locator('#dispTotal').innerText(),'187,500원');
       await page.getByRole('checkbox',{name:'8일 날짜 선택',exact:true}).focus();await page.keyboard.press('Space');await page.getByRole('button',{name:'선택 수업 제외',exact:true}).click();
       assert.equal(await page.locator('#dispTotal').innerText(),'125,000원');
@@ -132,8 +138,8 @@ const evidence = process.env.EVIDENCE_ROOT;
     await check('dense calendar render and image export',async()=>{
       const metrics=await page.evaluate(()=>{
         applyCalculatorState({currentTab:'history',studentName:'검증학생',targetYear:2026,targetMonth:8,historyData:Array.from({length:186},(_,i)=>({year:2026,month:8,day:Math.floor(i/6)+1,subject:`${i%2?'국어':'수학'}-1:1(검증강사)-1h`,teacher:'검증강사',attend:'출석',hours:1,amount:100000,originalAmount:100000,startTime:`${10+i%6}:00`,endTime:`${11+i%6}:00`}))});
-        const start=performance.now();for(let n=0;n<10;n++)updateHistoryView();
-        return {millisecondsPerRender:(performance.now()-start)/10,count:document.querySelectorAll('#receiptMiniCalGrid .rc-subject').length};
+        const start=performance.now();for(let n=0;n<10;n++){updateHistoryView();FeeCalendar.refresh();}
+        return {millisecondsPerRender:(performance.now()-start)/10,count:document.querySelectorAll('#receiptMiniCalGrid .notice-event').length};
       });assert.equal(metrics.count,186);console.log('dense history render ms',metrics.millisecondsPerRender);
       if(evidence){fs.mkdirSync(evidence,{recursive:true});fs.writeFileSync(path.join(evidence,'performance.json'),JSON.stringify(metrics));await page.screenshot({path:path.join(evidence,'browser.png'),fullPage:true});}
       await page.getByRole('button',{name:'안내서',exact:true}).click();
@@ -154,7 +160,8 @@ const evidence = process.env.EVIDENCE_ROOT;
       const saved=await page.evaluate(()=>collectCalculatorState());await page.evaluate(s=>applyCalculatorState(s),saved);assert.equal(await page.locator('#dispTotal').innerText(),'37,502원');
       await page.evaluate(()=>applyCalculatorState({version:8,currentTab:'select',studentName:'검증학생',targetYear:2026,targetMonth:9,selectRows:[{name:'수학-개별(A)-1.25h',hours:1.25,rate:10000.5,rateMode:'perHour',dates:[1,2,3],schedule:{extraDates:[4],overrides:{4:{hours:2,rate:100}}}}]}));
       assert.equal(await page.locator('#workCalendar .calendar-event').count(),4);
-      await page.locator('#targetMonth').fill('10');await page.locator('#studentName').click();
+      if(await page.locator('#returnWork').isVisible())await page.locator('#returnWork').click();
+      await page.getByRole('button',{name:'계산 월 다음 달',exact:true}).click();
       assert.equal(await page.locator('#workCalendar .calendar-event').count(),0);
     });
     await check('student lookup shows last-month classes automatically; weekday picker applies only chosen days',async()=>{

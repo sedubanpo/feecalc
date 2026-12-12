@@ -24,20 +24,49 @@
         el('lessonEditCourse').textContent=r.subject+' · '+r.type;el('lessonEditTeacher').textContent=r.teacher||'강사 미기재';
         el('lessonRateLabel').textContent=currentTab==='progress'?'이 회차 금액':r.rateMode==='perHour'?'시간당 단가':'회당 단가';
         el('lessonEditKind').value=r.kind||'regular';
+        delete el('lessonEditRate').dataset.billableRate;
         el('lessonEditHours').value=r.hours;el('lessonEditRate').value=currentTab==='progress'?r.amount??'':r.rate??'';
         el('lessonEditStart').value=r.start||'';el('lessonEditEnd').value=r.end||'';previewEdit();
         edit.showModal();el('lessonEditHours').focus();
     }
+    function zeroCharge(kind){
+        return ['absence','free'].includes(kind)||(currentTab==='progress'&&kind==='cancelMakeup');
+    }
     function terms(){
         if(editContext!==context()||!FeeCalendar.activeLessons().some(r=>r.id===editing?.id))throw Error('학생·월 또는 수업이 변경되었습니다. 창을 닫고 다시 선택하세요.');
-        const kind=el('lessonEditKind').value,hours=Number(el('lessonEditHours').value),rate=['absence','free'].includes(kind)?0:Number(el('lessonEditRate').value),start=el('lessonEditStart').value,end=el('lessonEditEnd').value;
+        const kind=el('lessonEditKind').value,hours=Number(el('lessonEditHours').value),rate=zeroCharge(kind)?0:Number(el('lessonEditRate').value),start=el('lessonEditStart').value,end=el('lessonEditEnd').value;
         if(el('lessonEditHours').value===''||!Number.isFinite(hours)||hours<0||hours>24||(!['출석','결석예고','당일취소','보충','프리'].some(s=>editing.status.startsWith(s))&&hours===0)||!Number.isInteger(hours*60))throw Error('수업 시간을 확인해 주세요.');
-        if((!['absence','free'].includes(kind)&&el('lessonEditRate').value==='')||!Number.isFinite(rate)||rate<0||rate>1e10)throw Error('단가를 입력해 주세요. 무료 수업은 0원을 입력하세요.');
+        if((!zeroCharge(kind)&&el('lessonEditRate').value==='')||!Number.isFinite(rate)||rate<0||rate>1e10)throw Error('단가를 입력해 주세요. 무료 수업은 0원을 입력하세요.');
         if((start||end)&&(!start||!end||end<=start))throw Error('종료 시각은 시작 시각 이후로 선택하세요.');
         if(currentTab==='progress'&&(!ProgressCore.validDate(el('lessonEditDate').value)||el('lessonEditDate').value.slice(0,7)!==month()))throw Error('선택한 월 안에서 수업 날짜를 선택해 주세요.');
         return {hours,rate,start,end,kind,...(currentTab==='progress'?{date:el('lessonEditDate').value}:{})};
     }
-    function previewEdit(){el('lessonEditRate').disabled=['absence','free'].includes(el('lessonEditKind').value);try{const t=terms();el('lessonEditPreview').textContent='변경 후 '+money(Math.round(t.rate*(currentTab!=='progress'&&editing.rateMode==='perHour'?t.hours:1)));el('lessonEditError').textContent='';el('lessonEditSave').disabled=false;}catch(e){el('lessonEditError').textContent=e.message;el('lessonEditPreview').textContent='시간·금액 확인';el('lessonEditSave').disabled=true;}}
+    function previewEdit(){
+        const kind=el('lessonEditKind').value;
+        const input=el('lessonEditRate');
+        input.disabled=zeroCharge(kind);
+        // Switching status inside this dialog must not lose the entered price.
+        if(input.disabled){
+            input.dataset.billableRate ??= input.value;
+            input.value='0';
+        }else if(input.dataset.billableRate!==undefined){
+            input.value=input.dataset.billableRate;
+            delete input.dataset.billableRate;
+        }
+        try{
+            const t=terms();
+            const amount=currentTab==='progress'?t.rate:FeeCalendarCore.lessonAmount(t.rate,t.hours,editing.rateMode,t.kind);
+            if(amount===null)throw Error('시간당 수업은 수업 시간을 입력해 주세요.');
+            const note=currentTab==='progress'&&kind==='cancelMakeup'?' · 당일취소 보충은 추가 청구하지 않습니다.':'';
+            el('lessonEditPreview').textContent='변경 후 '+money(amount)+note;
+            el('lessonEditError').textContent='';
+            el('lessonEditSave').disabled=false;
+        }catch(e){
+            el('lessonEditError').textContent=e.message;
+            el('lessonEditPreview').textContent='시간·금액 확인';
+            el('lessonEditSave').disabled=true;
+        }
+    }
     edit.addEventListener('input',previewEdit);edit.addEventListener('change',previewEdit);
     el('lessonEditForm').onsubmit=e=>{e.preventDefault();try{const next=terms();FeeCalendar.changeLesson(editing.id,next);editDay=next.date?Number(next.date.slice(8)):editDay;FeeCalendar.focusDay(editDay);edit.close();}catch(e){el('lessonEditError').textContent=e.message;}};
     el('lessonRepeat').onclick=()=>{if(editContext!==context())return;ProgressActions.run(()=>ProgressActions.repeat(editing.id));};

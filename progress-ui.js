@@ -238,7 +238,7 @@ function renderProgressReceipt(result,bound) {
     const settlement=result.automaticForecastEnded && !result.predicted.length;
     progressEl('receiptSubTitle').textContent=settlement?'수강료 정산 안내서':'수강료 예상 안내서';
     progressEl('receiptContext').textContent=bound?(result.automaticForecastEnded?'지난달 입력 수업 기준 · 자동 예상 수업 제외'+(result.predicted.length?' · 직접 추가·임시 수업 포함':''):`${progressState.cutoff} 기준 · ${progressState.endDate || ProgressCore.monthEnd(progressMonth())}까지 예상`):'';
-    progressEl('receiptContext').hidden=!bound;progressEl('labelTotal').textContent=settlement?'잔여 수강료':'예상 납부액';
+    progressEl('receiptContext').hidden=!bound;
     progressEl('dispTotal').parentElement.classList.add('progress-total');
     progressEl('dispName').textContent=getCurrentStudentName()||'학생명';progressEl('dispDate').textContent=`${progressEl('targetYear').value}년 ${progressEl('targetMonth').value}월분`;
     const tbody=progressEl('receiptBody');tbody.replaceChildren();
@@ -263,7 +263,8 @@ function renderProgressReceipt(result,bound) {
     const subtotal=result.actualAmount+result.predictedAmount,discount=getPercentDiscountInfo(subtotal);
     progressEl('dispSubtotal').textContent=progressMoney(subtotal);updateDiscountSummaryRow(discount);renderAdjustmentSummary();
     const total=discount.discountedBase+(Number(progressEl('adjustment').value)||0);
-    progressEl('dispTotal').textContent=!bound?'조회 필요':!progressVerified||!globalThis.FeeFinancialAuto?.ready()?'최신 확인 필요':result.pending?'확인 필요':progressMoney(total);
+    const pendingText=!bound?'조회 필요':!progressVerified||!globalThis.FeeFinancialAuto?.ready()?'최신 확인 필요':result.pending?'확인 필요':'';
+    renderNoticeTotal(pendingText?null:total,settlement?'잔여 수강료':'예상 납부액',pendingText);
     progressEl('captureArea').classList.add('progress-document');
     renderCommonReceiptCalendar([...result.actual,...result.predicted].sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start)).map(row=>({day:Number(row.date.slice(8)),name:parseSubjectInfo(row.className).mainName,rawName:row.className,durationHours:(row.minutes||0)/60,isPredicted:row.predicted,isAbsent:row.kind==='absence'})));
     let legend=progressEl('progressCalendarLegend');
@@ -280,14 +281,14 @@ function buildProgressMessage(result,total,discount) {
         `입력된 수업 ${result.actual.length}회: ${progressMoney(result.actualAmount)}`,
         `추가 예상 수업 ${result.predicted.length}회: ${progressMoney(result.predictedAmount)}${result.predicted.some(r=>r.temporary)?' (임시 '+result.predicted.filter(r=>r.temporary).length+'회 포함)':''}`,
         ...(FeeDiscount.summary([...result.actual,...result.predicted])?[FeeDiscount.summary([...result.actual,...result.predicted])]:[]),
-        ...(discount.amount>0?[`추가 할인 (계산기): ${progressMoney(discount.amount)}${discount.rate?' ('+discount.rate+'%)':''}`]:[]),
+        ...(discount.amount>0?[`추가 할인: −${progressMoney(discount.amount)}${discount.rate?' ('+discount.rate+'%)':''}`]:[]),
         ...buildAdjustmentMessageLines(adjustments),
-        ...(adjustments.length>1?[`이월·초과금 조정 합계: ${progressMoney(getAdjustmentTotal(adjustments))}`]:[]),
-        `${settlement?'잔여 수강료':'월 예상 납부액'}: ${progressMoney(total)}`,'',
+        ...(adjustments.length>1?[`조정 합계: ${progressMoney(getAdjustmentTotal(adjustments))}`]:[]),
+        FeeNoticeTotals.message(total,settlement?'잔여 수강료':'월 예상 납부액'),'',
         ...(result.automaticForecastEnded?['지난달 입력 수업으로 계산하며 자동 예상 수업은 추가하지 않습니다.',...(result.predicted.length?['직접 추가·임시 수업은 계산기 초안의 별도 예상분으로 포함했습니다.']:[])]:[
             `예상 종료일: ${progressState.endDate || '월말'} (실제 입력 수업은 모두 포함)`,
             `${progressState.cutoff} 기준 ${progressState.mode==='manual'?'입력 수업에 선택한 날짜의 수업을 추가했으며':'최근 요일별 입력 수업을 바탕으로 작성했으며'}, 예상 수업은 실제 일정에 따라 달라질 수 있습니다.`]),
-        ...(progressEl('messageTemplateType').value==='first'?[buildFirstRegistrationGuideText(),'']:[]),buildPaymentGuideText(),'감사합니다.'].join('\n');
+        ...(progressEl('messageTemplateType').value==='first'?[buildFirstRegistrationGuideText(),'']:[]),...(total>0?[buildPaymentGuideText()]:[]),'감사합니다.'].join('\n');
 }
 const progressOriginalSwitch=switchTab;
 switchTab=function(tab){

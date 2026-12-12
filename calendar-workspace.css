@@ -472,10 +472,14 @@ body.calendar-app{padding:0!important;background:#f2f3f1!important;color:var(--w
 }
 .notice-calendar-scroll{min-width:0}
 .notice-calendar-scroll:focus-visible{outline:2px solid var(--action);outline-offset:3px}
-.notice-calendar-scroll-hint{display:none}
+.notice-calendar-scroll-hint,.notice-calendar-scroll-hint .jump-to-lesson{display:none}
+@media(max-width:760px){
+ :is(#captureArea,#priorNoticePaper) .notice-calendar-scroll-hint:has(+ .notice-calendar-scroll .notice-event){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;font-size:12px;word-break:keep-all}
+ .notice-calendar-scroll-hint:has(+ .notice-calendar-scroll .notice-event) .jump-to-lesson{display:inline-flex;align-items:center;padding:6px 12px;min-height:40px;background:#edf3f6;color:var(--work-ink);border-radius:8px;font-size:13px;font-weight:700}
+}
 .capture-mode :is(#captureArea,#priorNoticePaper) .notice-calendar-scroll{overflow:visible}
 .capture-mode :is(#captureArea,#priorNoticePaper) .notice-calendar-scroll>:is(.notice-calendar-weekdays,.receipt-cal-grid){min-width:0}
-.capture-mode :is(#captureArea,#priorNoticePaper) .notice-calendar-scroll-hint{display:none}
+.capture-mode :is(#captureArea,#priorNoticePaper) .notice-calendar-scroll-hint{display:none!important}
 .capture-mode :is(#captureArea,#priorNoticePaper) .notice-event{grid-template-columns:minmax(0,1fr) auto}
 [data-receipt-part="calendarReceiptLegend"]{font-size:10px;color:var(--work-muted)}
 
@@ -611,3 +615,35 @@ body.calendar-app{padding:0!important;background:#f2f3f1!important;color:var(--w
 /* Keep grouped header labels aligned with the subject and amount below. */
 :is(#captureArea,#priorNoticePaper) .receipt-fee-table.grouped-receipt thead th:first-child{width:auto;text-align:left}
 :is(#captureArea,#priorNoticePaper) .receipt-fee-table.grouped-receipt thead th:last-child{text-align:right}
+
+/* Keep the signed balance visible on the working calendar and on the exported paper. */
+.work-heading > div:first-child { min-width:0; overflow-wrap:anywhere; word-break:keep-all }
+.work-heading #workAmount { color:var(--work-blue); font-size:16px; font-weight:700; margin-top:5px; font-variant-numeric:tabular-nums }
+#workAmount[data-balance="credit"], #captureArea [data-balance="credit"] #dispTotal { color:var(--work-red)!important }
+#workAmount[data-balance="even"], #captureArea [data-balance="even"] #dispTotal { color:var(--work-ink)!important }
+#workAmount[data-balance="pending"], #captureArea [data-balance="pending"] #dispTotal { color:#884406!important; font-size:14px!important }
+#captureArea #priceSummaryArea .receipt-total { flex-wrap:wrap; row-gap:4px; padding:12px; align-items:center }
+#captureArea #priceSummaryArea .receipt-total #dispTotal { margin-inline-start:auto }
+#captureArea #priceSummaryArea [data-balance="credit"] { background:#fbefed }
+#captureArea .notice-balance-note { display:block; font-size:12px; line-height:1.6; font-weight:500; color:#77403b }
+#captureArea #priceSummaryArea .flex:not(.receipt-total) { font-size:13px; line-height:1.65; column-gap:12px }
+#captureArea #priceSummaryArea .flex > span:last-child { white-space:nowrap; font-variant-numeric:tabular-nums; font-family:inherit }
+#captureArea #priceSummaryArea .adjustment-description { min-width:0; word-break:keep-all; overflow-wrap:anywhere }
+#captureArea #dispDiscountRow, #captureArea .history-discount, #captureArea .payment-summary-row:is(.text-red-500,.text-rose-500,.text-purple-600), #captureArea .payment-settlement-amount.text-purple-600 { color:var(--work-red)!important }
+#captureArea #dispAdjRow > div:last-child:not(:first-child) { margin-top:7px; padding-top:7px }
+:is(#captureArea,#priorNoticePaper) .variant-amount { display:block; font-variant-numeric:tabular-nums; font-weight:700; word-break:keep-all; margin-top:2px }
+#noticeTools #generatedTextArea { font:400 13px/1.75 'Noto Sans KR',sans-serif; color:var(--work-ink); min-height:15em; resize:vertical; padding:12px; word-break:keep-all }
+#noticeTools #customTransferAccount[aria-invalid="true"] { border-color:var(--work-red) }
+#messageComposer button:disabled { color:var(--work-muted); background:#eef1f2; cursor:not-allowed }
+#financialAutoSummary:not(:empty) { margin-top:12px; border-top:1px solid var(--work-border); padding-top:10px; color:var(--work-muted); font-size:13px; word-break:keep-all }
+#financialAutoSummary > div { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; min-height:36px }
+#financialAutoSummary strong { font-size:14px; font-variant-numeric:tabular-nums }
+#financialAutoSummary .ui-button { min-height:34px; padding:4px 10px; font-size:12px }
+#financialAutoSummary[data-state="error"] p { color:#884406; margin:0 0 8px; line-height:1.6 }
+@media(max-width:520px) {
+    #financialAutoSummary > div + div { margin-top:8px }
+    #financialAutoSummary > div > span { flex-basis:100% }
+    #captureArea #priceSummaryArea #dispDiscount { white-space:normal; text-align:right; word-break:keep-all }
+    #captureArea #priceSummaryArea .receipt-total #dispTotal { font-size:21px!important }
+    #captureArea #priceSummaryArea .receipt-total[data-balance="pending"] #dispTotal { font-size:14px!important }
+}

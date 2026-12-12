@@ -35,12 +35,18 @@ test('compact receipt groups subject/teacher across actual and forecast, preserv
 });
 test('progress message retains offsetting named adjustments and manual provenance',()=>{
  const adjustments=[{label:'8월 이월금',amount:-50000},{label:'8월 초과금',amount:50000}];
- const context=vm.createContext({FeeFinancialAuto:{begin:()=>({}),sync:async()=>true,fail:()=>{},issue:()=>'',ready:()=>true},document:{dispatchEvent:()=>{}},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},FeeDiscount:require('../discount-core.js'),collectAdjustmentItems:()=>adjustments,getCurrentStudentName:()=>'검증학생',progressEl:()=>({value:9}),buildPaymentGuideText:()=>'결제링크 안내',progressMoney:n=>n.toLocaleString('ko-KR')+'원',buildAdjustmentMessageLines:items=>items.map(x=>`${x.label}: ${x.amount.toLocaleString('ko-KR')}원`),getAdjustmentTotal:items=>items.reduce((s,x)=>s+x.amount,0),progressState:{cutoff:'2026-09-15',mode:'manual'}});
+ const context=vm.createContext({FeeFinancialAuto:{begin:()=>({}),sync:async()=>true,fail:()=>{},issue:()=>'',ready:()=>true},document:{dispatchEvent:()=>{}},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},FeeDiscount:require('../discount-core.js'),FeeNoticeTotals:require('../notice-totals.js'),collectAdjustmentItems:()=>adjustments,getCurrentStudentName:()=>'검증학생',progressEl:()=>({value:9}),buildPaymentGuideText:()=>'결제링크 안내',progressMoney:n=>n.toLocaleString('ko-KR')+'원',buildAdjustmentMessageLines:items=>items.map(x=>`${x.label}: ${x.amount.toLocaleString('ko-KR')}원`),getAdjustmentTotal:items=>items.reduce((s,x)=>s+x.amount,0),progressState:{cutoff:'2026-09-15',mode:'manual'}});
  vm.runInContext(source.slice(source.indexOf('function buildProgressMessage'),source.indexOf('const progressOriginalSwitch')),context);
  const text=context.buildProgressMessage({actual:[{}],predicted:[{}],actualAmount:100000,predictedAmount:50000},150000,{amount:0});
  assert.match(text,/8월 이월금: -50,000원/);assert.match(text,/8월 초과금: 50,000원/);assert.match(text,/조정 합계: 0원/);assert.match(text,/선택한 날짜/);assert.doesNotMatch(text,/할인/);
  const discounted=context.buildProgressMessage({actual:[{}],predicted:[{}],actualAmount:100000,predictedAmount:50000},135000,{amount:15000,rate:10});
- assert.match(discounted,/추가 할인 \(계산기\): 15,000원 \(10%\)/);
+ assert.match(discounted,/추가 할인: −15,000원 \(10%\)/);
+ assert.match(discounted,/결제링크 안내/);
+ for(const total of [0,-5000]){
+  const message=context.buildProgressMessage({actual:[{}],predicted:[],actualAmount:0,predictedAmount:0},total,{amount:0});
+  assert.doesNotMatch(message,/결제링크|납부액: -/);
+  assert.match(message,/추가로 납부하실 금액은 없습니다/);
+ }
  const imported=context.buildProgressMessage({actual:[{amount:70000,discountParts:[{base:100000,amount:70000,percent:30,special:false}]}],predicted:[],actualAmount:70000,predictedAmount:0},70000,{amount:0,rate:0});
  assert.match(imported,/인트라넷 30% 할인 반영/);assert.doesNotMatch(imported,/추가 할인/);
 });

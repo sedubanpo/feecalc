@@ -26,7 +26,7 @@
         if(currentTab==='history')return historyData.filter(r=>!r.excludeFromHistory&&r.month===Number(el('targetMonth').value)&&r.year===Number(el('targetYear').value)).map((r,i)=>({...C.info(r.subject,r.teacher),id:'history:'+i,day:r.day,hours:r.hours||0,amount:r.amount,discountParts:r.discountParts,rawName:r.subject,start:r.startTime||'',end:r.endTime||'',status:(getHistoryStatusMeta(r)?.label||r.attend||'출석').replace(/ · (과금|0원)$/,''),rate:null,rateMode:'perClass'}));
         if(currentTab==='progress'){const result=progressResult();return [...result.actual,...result.predicted].map(r=>({...C.info(r.className,r.teacher),id:r.id,day:Number(r.date.slice(-2)),hours:r.minutes===null?null:(r.minutes||0)/60,amount:r.amount,discountParts:r.discountParts,kind:r.kind,rawName:r.className,start:r.start,end:r.end,status:[r.kind&&r.kind!=='regular'?progressKind(r.kind):'',r.temporary?'임시':r.predicted?'예상':r.kind==='regular'?progressKind(r.kind):'',r.edited?'수정':''].filter(Boolean).join(' · '),edited:r.edited,rate:null,predicted:r.predicted,temporary:r.temporary}));}
         if(currentTab==='timetable')return options.timetableSource?.month===month()&&options.timetableSource?.studentName===getCurrentStudentName()?options.placements:[];
-        if(currentTab==='first')return collectFirstRegistrationRows().flatMap((r,i)=>getFirstRegistrationMonthDates(r).map(day=>({...C.info(r.name),id:'first:'+i+':'+day,day,hours:r.hours,amount:Math.round(r.rate*(r.rateMode==='perHour'?r.hours:1)),rawName:r.name,start:'',end:'',status:'예정'}))); 
+        if(currentTab==='first')return collectFirstRegistrationRows().flatMap((r,i)=>getFirstRegistrationMonthDates(r).map(day=>({...C.info(r.name),id:'first:'+i+':'+day,day,hours:r.hours,amount:C.lessonAmount(r.rateKnown?r.rate:null,r.hours,r.rateMode),rawName:r.name,start:'',end:'',status:'예정'})));
         return [];
     }
     function queue(){if(queued)return;queued=true;queueMicrotask(()=>{queued=false;refresh();});}
@@ -53,7 +53,7 @@
         document.body.prepend(header);header.querySelectorAll('[data-purpose]').forEach(b=>b.onclick=()=>navigate(b.dataset.purpose));
         const controls=el('controlColumn'),grid=el('workspaceGrid');
         const work=document.createElement('section');work.id='calendarWorkspace';work.innerHTML=`
-          <div class="work-heading"><div><h2 id="workTitle">월간 수업 계산</h2><p id="workSummary"></p></div><div class="work-actions"><button type="button" id="toggleCalendarDetails" aria-pressed="false">캘린더 숨김</button><button type="button" id="toggleSiblingNotice" aria-pressed="false">형제/자매 함께 안내</button><button type="button" id="undoCalendar">실행 취소</button><button type="button" id="viewNotice">안내서 검토</button></div></div>
+          <div class="work-heading"><div><h2 id="workTitle">월간 수업 계산</h2><p id="workSummary"></p><p id="workAmount" role="status"></p></div><div class="work-actions"><button type="button" id="toggleCalendarDetails" aria-pressed="false">캘린더 숨김</button><button type="button" id="toggleSiblingNotice" aria-pressed="false">형제/자매 함께 안내</button><button type="button" id="undoCalendar">실행 취소</button><button type="button" id="viewNotice">안내서 검토</button></div></div>
           <section id="sourceTools" class="source-tools"><div><strong>지난달 수업 가져오기</strong><span>학생을 찾으면 지난달 수업을 자동으로 보여 줍니다. 이번 달 요일이나 날짜를 선택해 적용하세요.</span></div><button type="button" id="loadSource">다시 불러오기</button><p id="sourceStatus" role="status"></p><div id="sourceCandidates" hidden></div></section>
           <div class="calendar-toolbar"><label>과목 표시<select id="calendarSubject"><option>전체</option></select></label><div id="weekdaySelect" aria-label="요일별 날짜 선택"></div><button type="button" id="clearCalendarSelection">날짜 선택 해제</button><button type="button" id="globalExcludeDays">선택 날짜 전체 휴강</button><button type="button" id="restoreGlobalDays">선택 날짜 휴강 해제</button></div>
           <div class="calendar-body"><div class="calendar-center"><img class="work-watermark" src="${logo}" alt="" aria-hidden="true"><div class="calendar-weekdays">${['일','월','화','수','목','금','토'].map(d=>`<span>${d}</span>`).join('')}</div><div id="workCalendar" class="work-calendar"></div></div><aside id="dayDetail" class="day-detail"></aside></div>
@@ -103,7 +103,15 @@
         calendarWeekdays.classList.add('notice-calendar-weekdays');
         const calendarScroll=document.createElement('div');calendarScroll.className='notice-calendar-scroll';calendarScroll.tabIndex=0;calendarScroll.setAttribute('role','region');calendarScroll.setAttribute('aria-label','월간 수업 일정 · 좁은 화면에서는 좌우로 이동할 수 있습니다');
         calendarGrid.before(calendarScroll);calendarScroll.append(calendarWeekdays,calendarGrid);
-        const scrollHint=document.createElement('p');scrollHint.className='notice-calendar-scroll-hint';scrollHint.textContent='달력을 좌우로 움직여 전체 일정을 확인하세요.';calendarScroll.before(scrollHint);
+        const scrollHint=document.createElement('p');
+        scrollHint.className='notice-calendar-scroll-hint';
+        scrollHint.innerHTML='<span>좌우로 밀어 일정을 확인하세요.</span><button type="button" class="jump-to-lesson">첫 수업 보기</button>';
+        calendarScroll.before(scrollHint);
+        // Prior-month notices clone the paper. Find the event in the clicked paper only.
+        document.addEventListener('click',event=>{
+            const hint=event.target.closest('.notice-calendar-scroll-hint .jump-to-lesson')?.parentElement;
+            hint?.nextElementSibling?.querySelector('.notice-event')?.scrollIntoView({inline:'center',block:'nearest'});
+        });
         const compare=document.createElement('section');compare.id='monthComparison';el('voucherGuideBox').after(compare);
         const output=preview.querySelector('.image-save-button').parentElement;
         output.id='noticeTools';output.setAttribute('role','complementary');output.setAttribute('aria-label','이미지 출력과 안내 문자');
@@ -158,7 +166,21 @@
         if(!subjects.includes(selectedSubject))selectedSubject='전체';
         el('calendarSubject').innerHTML=['전체',...subjects].map(s=>`<option ${selectedSubject===s?'selected':''}>${esc(s)}</option>`).join('');
         el('workTitle').textContent=`${el('targetMonth').value}월 · ${currentTab==='timetable'?'시간표 배치':TAB_LABELS[currentTab]||'월간 수업 계산'}`;
-        el('workSummary').textContent=`${getCurrentStudentName()||'학생 선택'} · ${lessons.length}건 · ${Number(lessons.reduce((s,r)=>s+r.hours,0).toFixed(2))}시간${lessons.some(r=>r.amount===null)?' · 단가 확인 필요':''}`;
+        const student=getCurrentStudentName()||'학생 선택';
+        let detail=`${lessons.length}건 · ${Number(lessons.reduce((s,r)=>s+r.hours,0).toFixed(2))}시간`;
+        if(currentTab==='manual')detail=`${[...el('manualList').querySelectorAll('.sub-count')].reduce((sum,input)=>sum+Number(input.value),0)}회`;
+        if(currentTab==='guide')detail=`추산 ${collectGuideEstimateRows().length}명`;
+        if(currentTab==='payment')detail=`납부·수업 내역 ${el('paymentGridBody').rows.length}건`;
+        if(currentTab==='first')detail=`4주 기준 ${collectFirstRegistrationRows().reduce((n,row)=>n+getFirstRegistrationBillingCount(row),0)}회 · 달력 ${lessons.length}회`;
+        el('workSummary').textContent=`${student} · ${detail}`;
+        const preview=el('workAmount'),total=el('dispTotal');
+        preview.hidden=['timetable','ai'].includes(currentTab);
+        if(!preview.hidden){
+            const issue=billingIssue(lessons)||window.FeeFinancialAuto?.issue()||(currentTab==='history'&&historyMismatch()?'학생·월 자료 재확인':'');
+            const state=total.parentElement.dataset.balance;
+            preview.dataset.balance=issue?'pending':state;
+            preview.textContent=issue||[total.previousElementSibling.firstChild?.textContent,total.textContent].join(' ');
+        }
         el('viewNotice').textContent=currentTab==='timetable'?'시간표 미리보기':'안내서 검토';el('undoCalendar').disabled=!undo.length;
         el('calendarBatch').hidden=!editable;el('sourceTools').hidden=!editable;el('weekdaySelect').hidden=!editable;
         el('calendarTemplate').innerHTML=rows.map((r,i)=>`<option value="${i}" ${selectedRow===i?'selected':''}>${esc(r.name||'미분류 수업')} · ${r.hours}h · ${r.rateKnown?money(r.rate):'단가 미확인'}</option>`).join('');
@@ -203,7 +225,7 @@
             if(terms){
                 const date=terms.date||raw.date;
                 if(!ProgressCore.validDate(date)||date.slice(0,7)!==month())throw Error('선택한 월 안에서 수업 날짜를 선택해 주세요.');
-                const patch={id,...(!temporary&&(date!==raw.date||(progressState.edits||[]).find(r=>r.id===id)?.movedDate)?{movedDate:date}:{}),minutes:Math.round(terms.hours*60),amount:['absence','free'].includes(terms.kind)?0:terms.rate,start:terms.start,end:terms.end,kind:terms.kind||raw.kind};
+                const patch={id,...(!temporary&&(date!==raw.date||(progressState.edits||[]).find(r=>r.id===id)?.movedDate)?{movedDate:date}:{}),minutes:Math.round(terms.hours*60),amount:['absence','free','cancelMakeup'].includes(terms.kind)?0:terms.rate,start:terms.start,end:terms.end,kind:terms.kind||raw.kind};
                 ProgressCore.validateEdits([patch]);
                 const next={...raw,...patch,date};
                 if(temporary)ProgressCore.validateTemporary([next],month());
@@ -273,7 +295,7 @@
         if(options.cancelAsAttendance)lessons=lessons.map(r=>({...r,status:r.status.replace(/당일취소/g,'출석')}));
         document.querySelector('.receipt-fee-table').classList.toggle('grouped-receipt',['auto','select','history','progress','first'].includes(currentTab));
         if(!['auto','select','history','progress','first'].includes(currentTab)){document.querySelector('.receipt-fee-table thead').innerHTML=originalReceiptHead;return;}
-        document.querySelector('.receipt-fee-table thead').innerHTML='<tr><th>과목·강사</th><th>수업 내역</th><th id="thAmount">금액</th></tr>';
+        document.querySelector('.receipt-fee-table thead').innerHTML='<tr><th>과목·강사</th><th>수업 내역</th><th id="thAmount">'+(currentTab==='first'?'4주 기준 금액':'금액')+'</th></tr>';
         const billingLessons=currentTab==='first'?C.expand(collectFirstRegistrationRows().map(r=>({...r,dates:Array.from({length:getFirstRegistrationBillingCount(r)},(_,i)=>i+1)})),'select',month()):lessons;
         el('receiptBody').innerHTML=noticeRows(billingLessons,currentTab==='history'?'건':'회');
         el('receiptMiniCalGrid').innerHTML=noticeCalendar(lessons,month(),isReceiptCalendarDetailsHidden());
@@ -281,10 +303,17 @@
     // Both months use the same presentation; edits remain in their own draft.
     function discountNote(row){const text=FeeDiscount.describe(row);return text?`<small class="source-discount-note">${esc(text)}</small>`:'';}
     const noticeStatus=status=>String(status||'').split(' · ').filter(part=>!['수정','예상','출석','예정'].includes(part.trim())).join(' · ');
+    function variantBasis(v, multiple){
+        if(v.amount===null)return '금액 확인 필요';
+        const rate=v.rate!=null&&v.amount!==0?money(v.rate)+(v.rateMode==='perHour'?'/시간':'/회'):money(v.amount)+'/회';
+        const rounded=v.rate!=null&&v.rate*(v.rateMode==='perHour'?v.hours:1)!==v.amount;
+        const subtotal=multiple||rounded?`<span class="variant-amount ${tone(v.amount)}">소계 ${signed(v.amount*v.count)}</span>`:'';
+        return rate+subtotal;
+    }
     function noticeRows(lessons,unit='회'){
         lessons=lessons.map(r=>({...r,status:noticeStatus(r.status)}));
         if(options.cancelAsAttendance)lessons=lessons.map(r=>({...r,status:r.status.replace(/당일취소/g,'출석')}));
-        return C.groups(lessons,true).map(g=>`<tr><td><strong>${g.subjects.map(subject=>subjectIcon(subject)+esc(subject)).join(' · ')}</strong>${window.FeeTeacherProfiles?.badge(g.teacher)||esc(g.teacher||'강사 미기재')}</td><td><div class="receipt-variants">${[...g.variants.values()].map(v=>`<span class="receipt-variant${v.status.includes('결석예고')?' notice-absence':''}"><span class="variant-condition">${g.subjects.length>1?esc(v.subject)+' · ':''}${esc(v.type==='개별정규'?'개별':v.type)} <span class="notice-duration">${v.hours===null?'?':v.hours}시간 </span>${v.count}${unit}${!v.status||v.status==='예정'||(v.status==='출석'&&!options.cancelAsAttendance)?'':' · '+esc(v.status)}</span><small>${v.rate!==null&&v.rate!==undefined?money(v.rate)+(v.rateMode==='perHour'?'/시간':'/회'):v.amount===null?'금액 확인 필요':money(v.amount)+'/회'}</small>${discountNote(v)}</span>`).join('')}</div></td><td class="${tone(g.total)}">${signed(g.pending?null:g.total)}</td></tr>`).join('');
+        return C.groups(lessons,true).map(g=>`<tr><td><strong>${g.subjects.map(subject=>subjectIcon(subject)+esc(subject)).join(' · ')}</strong>${window.FeeTeacherProfiles?.badge(g.teacher)||esc(g.teacher||'강사 미기재')}</td><td><div class="receipt-variants">${[...g.variants.values()].map(v=>`<span class="receipt-variant${v.status.includes('결석예고')?' notice-absence':''}"><span class="variant-condition">${g.subjects.length>1?esc(v.subject)+' · ':''}${esc(v.type==='개별정규'?'개별':v.type)} <span class="notice-duration">${v.hours===null?'?':v.hours}시간 </span>${v.count}${unit}${!v.status||v.status==='예정'||(v.status==='출석'&&!options.cancelAsAttendance)?'':' · '+esc(v.status)}</span><small>${variantBasis(v,g.variants.size>1)}</small>${discountNote(v)}</span>`).join('')}</div></td><td class="${tone(g.total)}">${signed(g.pending?null:g.total)}</td></tr>`).join('');
     }
     function noticeCalendarStatus(row){
         const raw=String(row.status||'');
@@ -339,17 +368,26 @@
             const subtotal=lessons.reduce((s,r)=>s+(r.amount||0),0),discount=getPercentDiscountInfo(subtotal),pending=lessons.some(r=>r.amount===null);
             el('dispSubtotal').textContent=signed(pending?null:subtotal);updateDiscountSummaryRow(discount);renderAdjustmentSummary();
             if(pending&&discount.amount)el('dispDiscount').textContent='확인 필요';
-            el('dispTotal').textContent=pending?'단가 확인 필요':money(renderSiblingSummary(getCurrentStudentName(),discount.discountedBase+getAdjustmentTotal()));
-            el('labelTotal').textContent='예상 납부액';updateInfoText(subtotal,getAdjustmentTotal());
+            renderNoticeTotal(pending?null:renderSiblingSummary(getCurrentStudentName(),discount.discountedBase+getAdjustmentTotal()),'예상 납부액',pending?'단가 확인 필요':'');
+            updateInfoText(subtotal,getAdjustmentTotal());
             rowList().forEach((r,i)=>{const count=r.querySelector('.sub-count');if(count)count.value=lessons.filter(l=>l.row===i).length;});
         }
         if(el('studentMemoWidget')?.parentElement!==el('controlColumn'))el('controlColumn').append(el('studentMemoWidget'));
         if(currentTab==='history'&&historyMismatch()){el('dispTotal').textContent='학생·월 자료 재확인';el('generatedTextArea').value='선택 학생과 수업 이력의 학생·월이 다릅니다. 선택 학생의 기록을 다시 불러온 뒤 안내 문자를 생성하세요.';}
-        const messageIssue=noticeMessageIssue();
+        const chargeIssue=billingIssue(lessons);
+        const pendingCharges=!!chargeIssue || (currentTab==='progress'&&lessons.some(r=>r.amount===null));
+        if(pendingCharges){
+            if(chargeIssue)renderNoticeTotal(null,'수강료',currentTab==='history'?'금액 확인 필요':'단가·조건 확인 필요');
+            if(el('dispSubtotal'))el('dispSubtotal').textContent='확인 필요';
+            if(el('dispDiscount'))el('dispDiscount').textContent='확인 필요';
+            el('siblingSummaryArea')?.classList.add('hidden');
+            const historyDiscount=el('priceSummaryArea').querySelector('.history-discount');
+            if(historyDiscount)historyDiscount.lastElementChild.textContent='확인 필요';
+        }
+        const messageIssue=noticeMessageIssue()||transferIssue();
         if(messageIssue)el('generatedTextArea').value=messageIssue;
         document.querySelectorAll('[onclick="copyGeneratedText()"]').forEach(b=>b.disabled=!!messageIssue);
-        const pendingCharges=lessons.some(r=>r.amount===null);
-        if(currentTab==='history'&&pendingCharges){el('dispTotal').textContent='금액 확인 필요';if(el('dispSubtotal'))el('dispSubtotal').textContent='확인 필요';}
+        el('customTransferAccount').setAttribute('aria-invalid',String(!!transferIssue()));
         let discountSummary=el('sourceDiscountSummary');
         if(!discountSummary){discountSummary=document.createElement('p');discountSummary.id='sourceDiscountSummary';discountSummary.className='source-discount-summary';el('priceSummaryArea').prepend(discountSummary);}
         discountSummary.textContent=FeeDiscount.summary(lessons);discountSummary.hidden=!discountSummary.textContent;
@@ -368,7 +406,7 @@
         for(const row of el('priceSummaryArea').querySelectorAll('.flex,.payment-summary-row')){
             const label=row.firstElementChild,value=row.lastElementChild;
             if(!label||!value||label===value||!['수업 누계','수강료 소계'].includes(label.textContent.trim()))continue;
-            if(pendingCharges&&['auto','select','history','progress'].includes(currentTab)){value.textContent='확인 필요';value.classList.remove('positive','negative');value.classList.add('neutral');continue;}
+            if(pendingCharges){value.textContent='확인 필요';value.classList.remove('positive','negative');value.classList.add('neutral');continue;}
             if(!/\d/.test(value.textContent))continue;
             const amount=Number(value.textContent.replace(/[^\d.-]/g,''));value.textContent=signed(amount);value.classList.remove('positive','negative','neutral');value.classList.add(tone(amount));
         }
@@ -572,7 +610,7 @@
         const financialIssue=!sourceTarget&&window.FeeFinancialAuto?.issue();if(financialIssue){setServerRecordStatus(financialIssue,'warning');return;}
         if(!sourceTarget&&currentTab==='history'&&historyMismatch()){el('imageOutputStatus').textContent='수업 이력의 학생·월이 다릅니다. 선택 학생의 기록을 다시 불러오세요.';return;}
         if(!sourceTarget&&currentTab==='progress'&&!progressReady()){setServerRecordStatus('최신 수업과 미확인 금액을 확인한 뒤 출력하세요.','warning');return;}
-        if(!sourceTarget&&['auto','select','history'].includes(currentTab)&&activeLessons().some(r=>r.amount===null)){el('imageOutputStatus').textContent='단가 미확인 수업을 먼저 확인하세요. 0원은 직접 입력할 수 있습니다.';return;}
+        const invalidCharge=!sourceTarget&&billingIssue();if(invalidCharge){el('imageOutputStatus').textContent=invalidCharge;return;}
         outputPending=true;el('imageOutputStatus').textContent='이미지를 만들고 있습니다.';
         const target=sourceTarget||el('captureArea');
         const frame=document.createElement('iframe');
@@ -682,18 +720,42 @@
     for(const name of ['updateHistoryView','renderPaymentReceipt','renderProgress','renderFirstRegistrationView','renderGuideEstimate','updateTimetableView']){const original=window[name];if(typeof original==='function')window[name]=function(...args){const result=original(...args);queue();return result;};}
     const oldReset=resetAndUpdate;resetAndUpdate=function(...args){selectedDays.clear();options.source=null;options.previous=null;options.showComparison=false;options.placements=[];options.timetableSource=null;document.querySelectorAll('[data-schedule]').forEach(row=>{delete row.dataset.schedule;delete row.dataset.sourceIds;delete row.dataset.candidateKeys;row.dataset.legacyAggregate='false';});return oldReset(...args);};
     const oldClear=clearMonthlyState;clearMonthlyState=function(...args){draftMonth=null;selectedExtraId=null;legacySnapshot=null;options={layout:'compact',showComparison:false,cancelAsAttendance:false,hideNoticeCalendar:false,hideBalanceExplanation:false,hideNoticeTeachers:false,hideNoticeTimes:false,hideNoticeDurations:false,previous:null,source:null,placements:[],timetableSource:null};sourceSnapshot=null;candidateResult=null;candidateGroups=[];sourceContext='';sourceAttempt='';sourcePending='';clearTimeout(sourceTimer);fetchToken++;selectedDays.clear();undo=[];if(el('sourceCandidates'))el('sourceCandidates').hidden=true;document.querySelectorAll('[data-schedule]').forEach(row=>{delete row.dataset.schedule;delete row.dataset.sourceIds;delete row.dataset.candidateKeys;row.dataset.legacyAggregate='false';});return oldClear(...args);};
-    const oldSave=saveServerRecord;saveServerRecord=function(...args){refresh();if(currentTab==='history'&&historyMismatch()){setServerRecordStatus('선택 학생의 수업 이력을 다시 불러온 뒤 저장하세요.','warning');return;}if(legacySnapshot){setServerRecordStatus('폐기된 AI예측 저장본은 열람만 가능합니다. 새 계산으로 시작하세요.','warning');return;}if(['auto','select','history'].includes(currentTab)&&activeLessons().some(r=>r.amount===null)){setServerRecordStatus('단가 미확인 수업을 확인한 뒤 저장하세요.','warning');return;}return oldSave(...args);};
-    const oldSaveUi=updateServerSaveModeUi;updateServerSaveModeUi=function(){oldSaveUi();if(legacySnapshot||(currentTab==='history'&&historyMismatch())||(['auto','select','history'].includes(currentTab)&&activeLessons().some(r=>r.amount===null)))document.querySelectorAll('[onclick^="saveServerRecord("]').forEach(b=>b.disabled=true);};
+    const oldSave=saveServerRecord;saveServerRecord=function(...args){refresh();if(currentTab==='history'&&historyMismatch()){setServerRecordStatus('선택 학생의 수업 이력을 다시 불러온 뒤 저장하세요.','warning');return;}if(legacySnapshot){setServerRecordStatus('폐기된 AI예측 저장본은 열람만 가능합니다. 새 계산으로 시작하세요.','warning');return;}const issue=billingIssue();if(issue){setServerRecordStatus(issue,'warning');return;}return oldSave(...args);};
+    const oldSaveUi=updateServerSaveModeUi;updateServerSaveModeUi=function(){oldSaveUi();if(legacySnapshot||(currentTab==='history'&&historyMismatch())||billingIssue())document.querySelectorAll('[onclick^="saveServerRecord("]').forEach(b=>b.disabled=true);};
+    function billingIssue(lessons){
+        if(['auto','select','history'].includes(currentTab)&&(lessons||activeLessons()).some(r=>r.amount===null))
+            return '금액이 미확인인 수업이 있습니다. 단가와 수업 시간을 확인해 주세요. 무료 수업은 0원을 입력하세요.';
+        if(currentTab==='first'){
+            for(const row of collectFirstRegistrationRows()){
+                if(!row.weekdays.length)return '첫 등록 수업의 요일을 선택해 주세요.';
+                if(C.lessonAmount(row.rateKnown?row.rate:null,row.hours,row.rateMode)===null)return '첫 등록 수업의 단가와 시간을 확인해 주세요. 무료 수업은 0원을 입력하세요.';
+            }
+        }
+        if(currentTab==='manual'){
+            for(const row of el('manualList').querySelectorAll('.manual-row')){
+                const count=Number(row.querySelector('.sub-count').value);
+                if(count<0)return '수업 횟수는 0 이상으로 입력해 주세요.';
+                if(count>0&&C.lessonAmount(row.querySelector('.sub-rate').value,row.querySelector('.sub-time').value,getRowRateMode(row,'perHour'))===null)
+                    return '수업의 단가와 시간을 확인해 주세요. 무료 수업은 0원을 입력하세요.';
+            }
+        }
+        return '';
+    }
+    function transferIssue(){
+        return !['history','payment','timetable'].includes(currentTab)&&el('dispTotal').parentElement.dataset.balance==='due'&&
+            el('messagePaymentType').value==='transferCustom'&&!el('customTransferAccount').value.trim()
+            ?'입금 계좌 정보를 입력하면 안내 문자를 복사할 수 있습니다.':'';
+    }
     function noticeMessageIssue(){
         const financialIssue=window.FeeFinancialAuto?.issue();if(financialIssue)return financialIssue;
         if(currentTab==='history'&&historyMismatch())return '선택 학생과 수업 이력의 학생·월이 다릅니다. 선택 학생의 기록을 다시 불러온 뒤 안내 문자를 생성하세요.';
-        if(['auto','select','history'].includes(currentTab)&&activeLessons().some(r=>r.amount===null))return '금액이 미확인인 수업이 있습니다. 단가·수업 금액을 확인한 뒤 안내 문자를 생성하세요. 0원 수업은 직접 0원을 입력하세요.';
+        const invalidCharge=billingIssue();if(invalidCharge)return invalidCharge;
         if(currentTab==='progress'&&!progressReady())return '최신 수업과 미확인 금액·시간을 확인한 뒤 안내 문자를 생성하세요.';
         return '';
     }
     const oldInfoText=updateInfoText;updateInfoText=function(...args){const issue=noticeMessageIssue();if(issue){el('generatedTextArea').value=issue;return;}return oldInfoText(...args);};
     const oldHistoryText=updateHistoryInfoText;updateHistoryInfoText=function(...args){const issue=noticeMessageIssue();if(issue){el('generatedTextArea').value=issue;return;}return oldHistoryText(...args);};
-    const oldCopyText=copyGeneratedText;copyGeneratedText=function(...args){const issue=noticeMessageIssue();if(issue){el('generatedTextArea').value=issue;setServerRecordStatus(issue,'warning');return;}return oldCopyText(...args);};
+    const oldCopyText=copyGeneratedText;copyGeneratedText=function(...args){const issue=noticeMessageIssue()||transferIssue();if(issue){el('generatedTextArea').value=issue;setServerRecordStatus(issue,'warning');return;}return oldCopyText(...args);};
     window.downloadImage=()=>outputImage('save');window.processAiPrediction=()=>setServerRecordStatus('AI예측 기능은 폐기되었습니다.','warning');
     const oldInit=initWorkspaceLayout;initWorkspaceLayout=function(){oldInit();setup();};
     const oldLoad=window.onload;window.onload=async function(...args){try{const value=await oldLoad.apply(this,args);setup();updateBatch();refresh();return value;}finally{if(el('productHeader'))document.documentElement.classList.remove('workspace-loading');else{document.documentElement.classList.remove('workspace-loading');document.body.replaceChildren(Object.assign(document.createElement('p'),{textContent:'화면을 준비하지 못했습니다. 새로고침해 주세요.'}));}}};
