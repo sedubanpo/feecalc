@@ -1,0 +1,6 @@
+/* From the app root run
+   npx --yes tailwindcss@3.4.17 -i styles/fee-utilities.input.css --content './index.html,./*.js' --minify -o fee-utilities.css
+   Refresh the stylesheet version in index.html when utilities change. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

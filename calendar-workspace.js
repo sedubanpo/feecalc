@@ -581,7 +581,7 @@
         const outputButtons=[...document.querySelectorAll('.output-actions button,[data-prior-export]')].map(button=>({button,disabled:button.disabled}));
         outputButtons.forEach(({button})=>button.disabled=true);
         try{
-            if(typeof html2canvas!=='function')throw Error('이미지 변환기를 불러오지 못했습니다. 네트워크를 확인한 뒤 재시도하세요.');
+            await waitForFeeImageLibrary();
             await window.FeeTeacherProfiles?.ready();
             await document.fonts.ready;
             await Promise.all([...target.querySelectorAll('img')].map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.addEventListener('load',resolve,{once:true});img.addEventListener('error',resolve,{once:true});setTimeout(resolve,8000);}))); 

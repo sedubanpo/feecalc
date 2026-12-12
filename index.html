@@ -7,8 +7,29 @@
     <link rel="icon" href="assets/brand/feecalc-favicon.svg?v=20260930" type="image/svg+xml">
     <title>에스에듀 반포관 수강료 계산기 V54</title>
     <style>html.workspace-loading body{visibility:hidden}html.workspace-loading::after{content:"수강료 계산기를 준비하고 있습니다.";position:fixed;inset:40% 0 auto;text-align:center;color:#526777;font:14px sans-serif}</style>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <link rel="modulepreload" href="./auth-client.mjs?v=20261212-session">
+    <link rel="modulepreload" href="./hub-client.mjs">
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js">
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js">
+    <link rel="stylesheet" href="./fee-utilities.css?v=20261212">
+    <script>
+        const feeImageReady = new Promise(resolve => {
+            const library = document.createElement('script');
+            library.src = 'https://html2canvas.hertzen.com/dist/html2canvas.min.js';
+            library.async = true;
+            library.fetchPriority = 'low';
+            library.onload = library.onerror = () => resolve();
+            document.head.appendChild(library);
+        });
+        async function waitForFeeImageLibrary() {
+            if (typeof window.html2canvas === 'function') return;
+            let timeout;
+            try {
+                await Promise.race([feeImageReady, new Promise(resolve => { timeout = setTimeout(resolve, 12000); })]);
+            } finally { clearTimeout(timeout); }
+            if (typeof window.html2canvas !== 'function') throw Error('이미지 변환기를 불러오지 못했습니다. 네트워크를 확인한 뒤 재시도하세요.');
+        }
+    </script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
         :root {
@@ -3326,6 +3347,7 @@
                 target.style.maxWidth = `${captureWidth}px`;
                 if (document.fonts && document.fonts.ready) await document.fonts.ready;
                 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                await waitForFeeImageLibrary();
                 const canvas = await html2canvas(target, {
                     scale: 2,
                     useCORS: true,
@@ -4211,7 +4233,7 @@
         async function initializeServerRecordFlow() {
             renderServerRecordList();
             try {
-                const { initializeAuth } = await import('./auth-client.mjs?v=20261031-hub-startup');
+                const { initializeAuth } = await import('./auth-client.mjs?v=20261212-session');
                 staffAuth = await initializeAuth(handleStaffAuthState);
                 supabaseClient = staffAuth.gateway;
                 document.getElementById('staffLoginButton').disabled = false;
@@ -4354,7 +4376,7 @@
     <script src="selection-ui.js?v=20261202-shared-selection"></script>
     <script src="month-picker.js?v=20261202-month-picker"></script>
     <link rel="stylesheet" href="calendar-workspace.css?v=20261106-paper">
-    <script src="calendar-workspace.js?v=20261204-auto-financial"></script>
+    <script src="calendar-workspace.js?v=20261212-export"></script>
     <script src="temporary-lessons.js?v=20261202-shared-selection"></script>
     <script src="calendar-dialogs.js?v=20261204-auto-financial"></script>
     <link rel="stylesheet" href="financial-sources.css?v=20260930-funds">
@@ -4372,5 +4394,14 @@
     <script src="forecast-planner.js?v=20261202-shared-selection"></script>
     <script src="notice-record-core.js?v=20261202-planner-records"></script>
     <script src="notice-records.js?v=20261202-planner-records"></script>
+    <script>
+        // All workspace extensions have wrapped the same startup handler by now.
+        // Hub authorization doesn't depend on the export library or images.
+        if (new URLSearchParams(location.search).has('hub_nonce') && window.onload) {
+            const start = window.onload;
+            window.onload = null;
+            document.addEventListener('DOMContentLoaded', start.bind(window), {once: true});
+        }
+    </script>
 </body>
 </html>

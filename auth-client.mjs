@@ -105,7 +105,8 @@ export async function initializeAuth(onState) {
         import('https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js'),
         import('https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js')
     ]);
-    const auth = sdk.getAuth(initializeApp({apiKey: 'AIzaSyCFM21ZxgwIYwmjRPaAOp5bL9Kprqiyppg', authDomain: 'fir-lms-prod.firebaseapp.com', projectId: 'fir-lms-prod'}, 'feecalc'));
+    const fromHub = new URLSearchParams(location.search).has('hub_nonce');
+    const auth = sdk.getAuth(initializeApp({apiKey: 'AIzaSyCFM21ZxgwIYwmjRPaAOp5bL9Kprqiyppg', authDomain: 'fir-lms-prod.firebaseapp.com', projectId: 'fir-lms-prod'}, fromHub ? 'feecalc-hub' : 'feecalc'));
     return createStaffAuth(auth, sdk, onState);
 }
 export function createSessionVerifier(gateway, onState) {
@@ -129,9 +130,14 @@ export function createSessionVerifier(gateway, onState) {
 }
 export async function createStaffAuth(auth, sdk, onState, fetcher = fetch) {
     const gateway = createGateway({fetcher, getUser: () => auth.currentUser, onDenied: message => onState({state: 'denied', message, user: auth.currentUser})});
-    await sdk.setPersistence(auth, sdk.browserSessionPersistence);
+    const fromHub = new URL(window.location.href).searchParams.has('hub_nonce');
+    await sdk.setPersistence(auth, fromHub ? sdk.inMemoryPersistence : sdk.browserSessionPersistence);
     const check = createSessionVerifier(gateway, onState);
-    sdk.onAuthStateChanged(auth, check);
+    // Wait for the hub's UID check before loading any account data. Sign-out
+    // must still reset the gateway, including when initiated by the hub.
+    sdk.onAuthStateChanged(auth, user => {
+        if (!fromHub || !user) return check(user);
+    });
     const {installSso} = await import('./hub-client.mjs');
     await installSso({appId:'fees',brokerUrl:'https://asia-northeast3-fir-lms-prod.cloudfunctions.net/hubSsoApi',hubOrigins:['https://sedubanpo.github.io'],
       async signIn(token,uid){const c=await sdk.signInWithCustomToken(auth,token);if(c.user.uid!==uid)throw Error('Identity mismatch');await check(c.user);if(!gateway.actor)throw Error('Staff access denied');},
