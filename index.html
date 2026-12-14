@@ -7,7 +7,7 @@
     <link rel="icon" href="assets/brand/feecalc-favicon.svg?v=20260930" type="image/svg+xml">
     <title>에스에듀 반포관 수강료 계산기 V54</title>
     <style>html.workspace-loading body{visibility:hidden}html.workspace-loading::after{content:"수강료 계산기를 준비하고 있습니다.";position:fixed;inset:40% 0 auto;text-align:center;color:#526777;font:14px sans-serif}</style>
-    <link rel="modulepreload" href="./auth-client.mjs?v=20261212-session">
+    <link rel="modulepreload" href="./auth-client.mjs?v=20261214-synchro">
     <link rel="modulepreload" href="./hub-client.mjs">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js">
@@ -539,6 +539,7 @@
                     <button onclick="switchTab('history')" id="btn-history" class="flex-1 py-3 text-[11px] font-bold text-center border-b-2 border-transparent text-green-600 hover:text-green-700 bg-green-50 min-w-[60px]">이력확인</button>
                     <button onclick="switchTab('ai')" id="btn-ai" class="flex-1 py-3 text-[11px] font-bold text-center border-b-2 border-transparent text-indigo-600 hover:text-indigo-700 bg-indigo-50 min-w-[60px]">AI예측</button>
                     <button onclick="switchTab('payment')" id="btn-payment" class="flex-1 py-3 text-[11px] font-bold text-center border-b-2 border-transparent text-purple-600 hover:text-purple-700 bg-purple-50 min-w-[60px]">납부/차액</button>
+                    <button type="button" id="btn-synchro" aria-haspopup="dialog" aria-controls="synchroDialog" class="top-tab-button" hidden>월별 시간표</button>
                 </div>
                 <div id="tabHelpBubble" class="mx-4 mt-3 mb-1 text-[11px] text-gray-600 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
                     탭 기능 안내
@@ -546,6 +547,13 @@
                 <div class="editor-body p-4 bg-gray-50 h-[540px] overflow-y-auto custom-scroll">
                     <div id="tab-auto" class="hidden"><div id="autoList" class="space-y-3"></div><button onclick="addAutoRow()" class="mt-4 w-full py-3 border-2 border-dashed border-gray-300 text-gray-400 text-xs font-bold rounded hover:border-[#004094] hover:text-[#004094]">+ 과목 추가</button></div>
                     <div id="tab-select" class="hidden">
+                        <section id="synchroSource" hidden aria-label="월별 시간표 출처">
+                            <strong>싱크로에스 월별 시간표</strong>
+                            <p id="synchroLabel"></p>
+                            <button type="button" id="synchroReload" class="ui-button">시간표 다시 불러오기</button>
+                            <button type="button" id="synchroFunds" class="ui-button" hidden>잔액·수납 다시 확인</button>
+                            <p role="status" id="synchroFundsStatus"></p>
+                        </section>
                         <div class="mb-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
@@ -1922,6 +1930,7 @@
             const discountLine = getDiscountMessageLine(discountInfo);
             if (collectSiblingRows().length) {
                 document.getElementById('generatedTextArea').value = buildCombinedInfoMessage(name, primaryTotal, month, adjustment, {
+                    intro: currentTab === 'select' && window.FeeCalendar?.synchro() ? '월별 시간표를 기준으로 계산한 출결 반영 전 예상 금액입니다.' : '',
                     discountLine,
                     adjustmentItems: collectAdjustmentItems()
                 });
@@ -1933,6 +1942,7 @@
                 `${name} 학생의 ${month}월 수강료를 안내드립니다.`,
                 ''
             ];
+            if (currentTab === 'select' && window.FeeCalendar?.synchro()) lines.push('월별 시간표를 기준으로 계산한 출결 반영 전 예상 금액입니다.', '');
             const adjustments = buildAdjustmentMessageLines();
             if (adjustments.length || discountLine) {
                 lines.push(`수강료 소계: ${totalAmount.toLocaleString('ko-KR')}원`);
@@ -4255,7 +4265,7 @@
         async function initializeServerRecordFlow() {
             renderServerRecordList();
             try {
-                const { initializeAuth } = await import('./auth-client.mjs?v=20261212-session');
+                const { initializeAuth } = await import('./auth-client.mjs?v=20261214-synchro');
                 staffAuth = await initializeAuth(handleStaffAuthState);
                 supabaseClient = staffAuth.gateway;
                 document.getElementById('staffLoginButton').disabled = false;
@@ -4395,15 +4405,15 @@
     <script src="subject-icons.js?v=20260930-compact"></script>
     <script src="teacher-profiles.js?v=20261017-readable"></script>
     <script src="school-icons.js?v=20260930"></script>
-    <script src="calendar-core.js?v=20261212-settlement"></script>
+    <script src="calendar-core.js?v=20261214-synchro"></script>
     <script src="selection-ui.js?v=20261202-shared-selection"></script>
     <script src="month-picker.js?v=20261202-month-picker"></script>
     <link rel="stylesheet" href="calendar-workspace.css?v=20261212-settlement">
-    <script src="calendar-workspace.js?v=20261212-settlement"></script>
+    <script src="calendar-workspace.js?v=20261214-synchro"></script>
     <script src="temporary-lessons.js?v=20261202-shared-selection"></script>
-    <script src="calendar-dialogs.js?v=20261212-settlement"></script>
+    <script src="calendar-dialogs.js?v=20261214-synchro"></script>
     <link rel="stylesheet" href="financial-sources.css?v=20260930-funds">
-    <script src="financial-sources.js?v=20261212-settlement"></script>
+    <script src="financial-sources.js?v=20261214-synchro"></script>
     <script src="progress-actions.js?v=20261027-draft-financial"></script>
     <script src="prior-notice.js?v=20261104-prior-makeup"></script>
     <link rel="stylesheet" href="prior-notice.css?v=20261003-usage-audit">
@@ -4417,6 +4427,35 @@
     <script src="forecast-planner.js?v=20261202-shared-selection"></script>
     <script src="notice-record-core.js?v=20261202-planner-records"></script>
     <script src="notice-records.js?v=20261202-planner-records"></script>
+    <link rel="stylesheet" href="synchro-month.css?v=20261214-synchro">
+    <dialog id="synchroDialog" aria-labelledby="synchroTitle">
+        <header>
+            <div><h2 id="synchroTitle">싱크로에스 월별 시간표</h2><p id="synchroWho"></p></div>
+            <button type="button" id="synchroCancel" class="ui-button" autofocus>닫기</button>
+        </header>
+        <div class="synchro-content">
+            <div class="synchro-toolbar">
+                <label>시간표 태그 <select id="synchroTag" disabled></select></label>
+                <button type="button" class="ui-button" id="synchroQuery">다시 조회</button>
+            </div>
+            <p role="status" id="synchroStatus"></p>
+            <div id="synchroReview" hidden>
+                <p>변경된 시간과 일회성 수업을 포함합니다. 수업 불가 시간은 제외하며, 결석·충돌 표시는 직접 선택해야 합니다.</p>
+                <h3>수업별 단가</h3>
+                <p>같은 과목·강사·유형·수업 시간에 한 번씩 입력하세요. 무료 수업은 0원을 입력하세요.</p>
+                <div id="synchroPrices"></div>
+                <div class="synchro-list-head"><h3>날짜별 수업</h3><button class="ui-button" type="button" id="synchroToggle">전체 해제</button></div>
+                <div id="synchroLessons"></div>
+            </div>
+        </div>
+        <footer>
+            <div id="synchroTotals" aria-live="polite"></div>
+            <p id="synchroHint" role="status"></p>
+            <button type="button" id="synchroApply" disabled>선택형 계산에 반영</button>
+        </footer>
+    </dialog>
+    <script src="synchro-month-core.js?v=20261214-synchro"></script>
+    <script src="synchro-month.js?v=20261214-synchro"></script>
     <script>
         // All workspace extensions have wrapped the same startup handler by now.
         // Hub authorization doesn't depend on the export library or images.

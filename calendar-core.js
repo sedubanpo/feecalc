@@ -184,7 +184,7 @@
         if(s.additional!==undefined&&(!Array.isArray(s.additional)||s.additional.some(v=>!valid(v.day)||typeof v.id!=='string'||!finite(v.hours)||v.hours<0||!finite(v.rate)||v.rate<0)))throw Error('추가 회차를 확인해 주세요.');
         for(const v of [...Object.values(s.overrides||{}),...(s.additional||[])])if(v.kind!==undefined&&!Object.hasOwn(statusLabels,v.kind))throw Error('수업 상태를 확인해 주세요.');
         const clock=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-        for(const v of [...Object.values(s.overrides||{}),...(s.additional||[])])if((v.start||v.end)&&(!clock(v.start)||!clock(v.end)||v.end<=v.start))throw Error('회차별 시작·종료 시각을 확인해 주세요.');
+        for(const v of [...Object.values(s.overrides||{}),...(s.additional||[])])if((v.start||v.end)&&(!clock(v.start)||(!clock(v.end)&&v.end!=='24:00')||v.end<=v.start))throw Error('회차별 시작·종료 시각을 확인해 주세요.');
         return JSON.parse(JSON.stringify(s));
     }
     const api={lessonAmount,nextMonthPlan,info,expand,groups,hoursBySubject,compareHours,candidates,groupCandidates,normalizeSnapshot,upgradePriorMakeups,validatePriorNotice,daysInMonth,weekday,validateSchedule};

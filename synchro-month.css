@@ -1,0 +1,55 @@
+#tabNavRow:has(#btn-synchro:not([hidden])){display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:3px}
+#tabNavRow:has(#btn-synchro:not([hidden])) button{min-width:0;padding-inline:3px!important;white-space:nowrap}
+#tabNavRow #btn-synchro{font-weight:700}
+#synchroDialog{margin:auto;width:min(760px,calc(100vw - 28px));max-width:none;max-height:min(850px,92dvh);padding:0;color:#17344b;background:#fffefa;border:1px solid #cfdad9;border-radius:16px;box-shadow:0 18px 75px #102e4633;font:14px/1.55 "Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden}
+#synchroDialog[open]{display:flex;flex-direction:column}
+#synchroDialog::backdrop{background:rgb(14 37 55/.46)}
+#synchroDialog header,.synchro-toolbar,.synchro-list-head,#synchroTotals,.synchro-condition{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#synchroDialog header,#synchroDialog footer{position:static;flex:none;padding:18px 24px;background:#fffefa}
+#synchroDialog header{border-bottom:1px solid #dce4e4}
+#synchroDialog header>div{flex:1}
+#synchroDialog h2{font-size:21px;line-height:1.35;font-weight:800;letter-spacing:-.035em}
+#synchroDialog h3{font-weight:750;font-size:16px}
+#synchroReview>h3,.synchro-list-head{margin-top:22px}
+#synchroDialog p,#synchroSource p{font-size:13px;line-height:1.6;color:#496172;margin:4px 0}
+#synchroDialog .synchro-content{padding:18px 24px;overflow:auto;overscroll-behavior:contain;min-height:0}
+#synchroDialog .synchro-toolbar label{display:flex;align-items:center;gap:10px;flex:1;font-weight:600}
+#synchroDialog #synchroTag{min-width:85px;max-width:240px;flex:1}
+#synchroDialog #synchroStatus{font-weight:700;color:#174e75;margin:15px 0 4px;font-size:15px}
+#synchroDialog input:not([type=checkbox]),#synchroDialog select{min-width:0;color:#163750;background-color:white;border:1px solid #b9c9ce;border-radius:7px;padding:6px 8px;height:38px;font-size:14px}
+#synchroDialog :is(button,input,select):focus-visible{outline:2px solid #206da4;outline-offset:2px}
+#synchroDialog input:not([type=checkbox]){text-align:right;width:110px}
+#synchroDialog input[type=checkbox]{width:17px;height:17px;accent-color:#245474}
+.synchro-price,.synchro-lesson{display:flex;align-items:center;gap:8px;border-bottom:1px solid #dfe5e5;padding:10px 0}
+.synchro-price{flex-wrap:wrap}
+.synchro-condition{flex:1 1 230px;align-items:start;flex-direction:column;gap:2px}
+.synchro-amount,#synchroTotals strong{color:#145893;font-weight:700}
+.synchro-lesson{display:grid;grid-template-columns:21px 62px 106px 1fr auto;cursor:pointer;min-height:46px}
+.synchro-lesson:hover{background:#f0f6f6}
+.synchro-lesson small{display:block;font-size:12px;color:#236285;font-weight:600}
+.synchro-lesson.needs-review small{color:#894506}
+.synchro-lesson:has(:not(:checked)[type=checkbox]) .synchro-amount{color:#697782;font-weight:500}
+#synchroDialog footer{border-top:1px solid #cedbdc;background:#f5f8f7}
+#synchroTotals{font-weight:600}
+#synchroTotals strong{font-size:18px}
+#synchroApply{width:100%;background:#234d69;color:white;font-weight:700;margin-top:8px;border-radius:8px;min-height:44px}
+#synchroDialog button:disabled{opacity:.55;cursor:default}
+#synchroDialog:has(#synchroReview[hidden]) footer{display:none}
+#synchroSource{margin-bottom:16px;font-size:14px}
+#synchroSource button{margin:4px 0}
+@media(max-width:640px){
+    #synchroDialog{width:calc(100vw - 12px);max-height:96dvh;font-size:13px}
+    #synchroDialog header,#synchroDialog footer,#synchroDialog .synchro-content{padding:12px}
+    #synchroDialog h2{font-size:17px}
+    #synchroDialog input:not([type=checkbox]),#synchroDialog select{font-size:16px}
+    #synchroDialog .synchro-toolbar label{display:grid;gap:4px;grid-template-columns:minmax(0,1fr)}
+    #synchroDialog .synchro-toolbar{align-items:end}
+    .synchro-condition{flex:1 1 100%;flex-direction:row}
+    .synchro-price select:first-of-type{width:100%}
+    #synchroDialog .synchro-price input:not([type=checkbox]){flex:1}
+    .synchro-lesson{grid-template-columns:20px auto 1fr auto;gap:4px}
+    .synchro-detail{grid-column:2/-1;grid-row:2}
+    .synchro-lesson .synchro-amount{grid-column:4;grid-row:1}
+    #synchroTotals{gap:4px}
+    #synchroTotals strong{font-size:16px}
+}

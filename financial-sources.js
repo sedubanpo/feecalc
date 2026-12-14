@@ -29,11 +29,19 @@
   summary.replaceChildren();const message=document.createElement('p');message.textContent=`자동 반영 미완료 · ${error.message} 잔액과 수납을 모두 확인한 뒤 저장·복사할 수 있습니다.`;
   const retry=document.createElement('button');retry.type='button';retry.className='ui-button';retry.textContent='수업·잔액·수납 다시 불러오기';retry.onclick=()=>loadProgressLessons({preserveForecast:true});summary.append(message,retry);
  }
- async function sync(token){
+ // A timetable preview must not invalidate the current draft on failure or cancellation.
+ async function applyReviewed(isCurrent, applyLessons){
+  observe();
+  const snapshot={generation:autoGeneration,key:autoKey(),studentId:matchedStudent()?.id,month:month()};
+  if(!snapshot.studentId||!isCurrent()||autoState?.status==='loading')throw Error('학생과 계산 월을 확인하고 기존 조회가 끝나면 다시 시도해 주세요.');
+  return sync(snapshot,{isCurrent,applyLessons});
+ }
+ async function sync(token,review){
   if(!valid(token))return false;
-  summary.replaceChildren();
+  const target=review?document.createDocumentFragment():summary;
+  target.replaceChildren();
   const responses=await Promise.allSettled(['intranet','desk'].map(async provider=>{
-   const label=provider==='desk'?'데스크 수납':'이월·초과금',line=document.createElement('div');line.textContent=`${label} 조회 중…`;summary.append(line);
+   const label=provider==='desk'?'데스크 수납':'이월·초과금',line=document.createElement('div');line.textContent=`${label} 조회 중…`;target.append(line);
    try{
     const {data,error}=await getSupabaseClient().rpc(provider==='desk'?'feecalc_desk_payments':'feecalc_intranet_opening',{p_student_id:token.studentId,p_month:token.month},{fresh:true});
     if(!valid(token))return null;
@@ -43,11 +51,18 @@
    }catch(error){throw Error(`${label} · ${error.message}`);}
   }));
   if(!valid(token))return false;
-  const failed=responses.find(r=>r.status==='rejected');if(failed){fail(token,failed.reason);throw failed.reason;}
+  const failed=responses.find(r=>r.status==='rejected');if(failed){if(!review)fail(token,failed.reason);throw failed.reason;}
   const results=responses.map(r=>r.value),imports=results.flatMap(r=>r.items);
   const items=C.reconcile(collectAdjustmentItems(true),imports);
   // Commit both sources together. A failed half must never look like a complete total.
-  FeeCalendar.remember();setAdjustmentItems(items);
+  if(review){
+   if(!review.isCurrent())return false;
+   token=begin();
+   summary.replaceChildren(target);
+  }
+  FeeCalendar.remember();
+  review?.applyLessons();
+  setAdjustmentItems(items);
   autoState={...token,status:'ready',signature:C.signature(imports)};
   summary.dataset.state='ready';
   for(const {provider,data,items,line,label} of results){
@@ -68,7 +83,7 @@
   if(autoState.signature!==C.signature(collectAdjustmentItems(true)))return '연동된 잔액·수납 항목이 변경되었습니다. 수업을 다시 불러와 최신 금액을 반영해 주세요.';
   return '';
  }
- globalThis.FeeFinancialAuto={begin,sync,fail,issue,ready:()=>autoState?.status==='ready'&&autoState.key===autoKey()&&!issue()};
+ globalThis.FeeFinancialAuto={begin,sync,fail,issue,applyReviewed,ready:()=>autoState?.status==='ready'&&autoState.key===autoKey()&&!issue()};
  document.addEventListener('feecalc-auth-change',()=>{clearAutomatic();observe();});
  document.addEventListener('feecalc-adjustments-reset',clearAutomatic);
  for(const type of ['input','change'])document.addEventListener(type,e=>{if(['studentName','targetYear','targetMonth'].includes(e.target.id))observe();});

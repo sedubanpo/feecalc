@@ -1,0 +1,22 @@
+--- a/app/api/portal/student-timetables/route.ts
++++ b/app/api/portal/student-timetables/route.ts
+@@ -1,3 +1,4 @@
++import { feeMonth } from "@/lib/server/feeMonth";
+ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+ import { resolveSynchroFirebaseIdentity } from "@/lib/server/firebaseAuth";
+ import { NextResponse } from "next/server";
+@@ -64,6 +65,14 @@
+   try {
+     const { supabase } = await requirePortalManager(req);
+     const url = new URL(req.url);
++    if (url.searchParams.get("mode") === "fee-month") {
++      try {
++        const result = await feeMonth(supabase,url.searchParams);
++        return withCors(req,result.body,result.status);
++      } catch {
++        return withCors(req,{error:"월별 시간표를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."},503);
++      }
++    }
+     const directoryMode = url.searchParams.get("mode") === "directory";
+     const firebaseStudentId = url.searchParams.get("firebaseStudentId")?.trim() ?? "";
+     const studentName = url.searchParams.get("studentName")?.trim() ?? "";

@@ -58,6 +58,26 @@ export function createGateway({getUser, fetcher = fetch, onDenied = () => {}}) {
     return {
         get actor() { return actor; },
         reset() { actor = null; generation++; pendingReads.clear(); },
+        async synchroMonth({studentId, month, tagId}) {
+            const user = getUser(), expected = generation;
+            if (!actor || !user || actor.uid !== user.uid) throw stale();
+            const token = await user.getIdToken();
+            if (expected !== generation || getUser()?.uid !== user.uid) throw stale();
+            const url = new URL('https://synchro-s--fir-lms-prod.us-east4.hosted.app/api/portal/student-timetables');
+            url.search = new URLSearchParams({mode:'fee-month',firebaseStudentId:studentId,month});
+            if (tagId) url.searchParams.set('tagId', tagId);
+            const response = await fetcher(url.href, {
+                headers:{Authorization:`Bearer ${token}`}, cache:'no-store', redirect:'error',
+                credentials:'omit', signal:AbortSignal.timeout(30000)
+            });
+            const data = await response.json().catch(() => null);
+            if (expected !== generation || getUser()?.uid !== user.uid) throw stale();
+            if (response.status === 401 || response.status === 403)
+                throw Error('싱크로에스의 직원 로그인과 시간표 조회 권한을 확인해 주세요.');
+            if ([400,409].includes(response.status) && typeof data?.error === 'string') throw Error(data.error);
+            if (!response.ok || !data) throw Error('싱크로에스 월별 시간표를 불러오지 못했습니다. 다시 조회해 주세요.');
+            return data;
+        },
         async teacherProfiles() {
             const user = getUser(), expected = generation;
             if (!actor || !user || actor.uid !== user.uid) throw stale();

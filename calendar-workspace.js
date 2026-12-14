@@ -21,6 +21,7 @@
     function scheduleOf(row){try{return JSON.parse(row.dataset.schedule||'{}');}catch{return {};}}
     function readRows(){return rowList().map(row=>({name:row.querySelector('.sub-name').value,hours:getBillableDuration(row,row.querySelector('.sub-name').value,0),rate:row.querySelector('.sub-rate').value===''?null:Number(row.querySelector('.sub-rate').value),rateKnown:row.querySelector('.sub-rate').value!=='',rateMode:getRowRateMode(row),days:[...row.querySelectorAll('.day-chk:checked')].map(c=>Number(c.value)),dates:[...(selectRowDates[row.id.replace('srow-','')]||[])],excludedDates:[...(autoRowExcludedDates[row.id.replace('arow-','')]||[])],schedule:scheduleOf(row),legacyAggregate:row.dataset.legacyAggregate==='true'}));}
     function activeLessons(){
+        if(currentTab==='select'&&synchroMismatch())return [];
         if(['auto','select'].includes(currentTab))return C.expand(readRows(),currentTab,month(),[...excludedDates]);
         if(currentTab==='history'&&historyMismatch())return [];
         if(currentTab==='history')return historyData.filter(r=>!r.excludeFromHistory&&r.month===Number(el('targetMonth').value)&&r.year===Number(el('targetYear').value)).map((r,i)=>({...C.info(r.subject,r.teacher),id:'history:'+i,day:r.day,hours:r.hours||0,amount:r.amount,discountParts:r.discountParts,rawName:r.subject,start:r.startTime||'',end:r.endTime||'',status:(getHistoryStatusMeta(r)?.label||r.attend||'출석').replace(/ · (과금|0원)$/,''),rate:null,rateMode:'perClass'}));
@@ -45,7 +46,7 @@
         if(purpose==='timetable')switchTab('timetable');
         refresh();
     }
-    window.FeeCalendar={noticeRows,noticeCalendar,exportNotice:(target,action)=>outputImage(action,target),navigate,refresh,activeLessons,changeLesson,seedNextMonth,remember:saveUndo,commit:commitCalendar,focusDay:day=>{detailDay=day;renderDay(activeLessons());}};
+    window.FeeCalendar={importSynchro,synchro:()=>options.synchro,noticeRows,noticeCalendar,exportNotice:(target,action)=>outputImage(action,target),navigate,refresh,activeLessons,changeLesson,seedNextMonth,remember:saveUndo,commit:commitCalendar,focusDay:day=>{detailDay=day;renderDay(activeLessons());}};
     function setup(){
         if(el('productHeader'))return;
         document.title='에스에듀 반포관 · 수강료 계산기';document.body.classList.add('calendar-app');
@@ -351,7 +352,14 @@
         if(!el('calendarWorkspace')||applying)return;
         if(draftMonth&&draftMonth!==month()){draftMonth=month();resetAndUpdate();}draftMonth=month();
         if(sourceContext&&sourceContext!==matchedStudent()?.id+'|'+month()){sourceContext='';sourceSnapshot=null;candidateResult=null;candidateGroups=[];fetchToken++;el('sourceCandidates').hidden=true;el('sourceStatus').textContent='학생·월이 바뀌어 지난달 수업을 다시 확인합니다.';el('loadSource').disabled=false;}
-        el('receiptContext').hidden=currentTab!=='progress'||!el('receiptContext').textContent;
+        const imported=currentTab==='select'&&options.synchro;
+        el('synchroSource').hidden=!imported;
+        if(imported){
+            el('synchroLabel').textContent=`${imported.month} · ${imported.tagName} · 출결 반영 전${synchroMismatch()?' · 학생 또는 월이 바뀌었습니다. 다시 불러오세요.':''}`;
+            el('synchroFunds').hidden=synchroMismatch()||!!window.FeeFinancialAuto?.ready();
+            el('receiptContext').textContent='월별 시간표 기준 · 출결 반영 전 예상 금액';
+        }
+        el('receiptContext').hidden=!imported&&(currentTab!=='progress'||!el('receiptContext').textContent);
         const lessons=activeLessons(),editable=['auto','select'].includes(currentTab),notice=view==='notice';
         document.body.dataset.view=notice?'notice':'work';document.body.dataset.mode=currentTab;
         el('noticeColumn').hidden=!notice;el('calendarWorkspace').hidden=notice;el('controlColumn').hidden=notice;el('controlColumn').inert=!!legacySnapshot;
@@ -361,7 +369,7 @@
         el('toggleSiblingNotice').setAttribute('aria-pressed',String(el('siblingModeToggle').checked));
         el('toggleSiblingNotice').hidden=!['auto','select','manual','guide','first'].includes(currentTab);
         for(const b of el('productHeader').querySelectorAll('[data-purpose]'))b.setAttribute('aria-pressed',String(b.dataset.purpose===(notice?(currentTab==='timetable'?'timetable':'notice'):currentTab==='progress'||currentTab==='payment'?'progress':currentTab==='history'?'history':currentTab==='timetable'?'timetable':'calculate')));
-        el('tabNavRow').querySelectorAll('button').forEach(b=>{const m=b.id.slice(4);b.hidden=currentTab==='ai'||(currentTab==='progress'||currentTab==='payment'?!['progress','payment'].includes(m):currentTab==='timetable'?m!=='timetable':currentTab==='history'?m!=='history':!['auto','select','manual','first','guide'].includes(m));});
+        el('tabNavRow').querySelectorAll('button').forEach(b=>{const m=b.id.slice(4);b.hidden=currentTab==='ai'||(currentTab==='progress'||currentTab==='payment'?!['progress','payment','synchro'].includes(m):currentTab==='timetable'?m!=='timetable':currentTab==='history'?m!=='history':!['auto','select','manual','first','guide'].includes(m));});
         el('hideNoticeCalendar').checked=!!options.hideNoticeCalendar;el('captureArea').classList.toggle('hide-notice-calendar',!!options.hideNoticeCalendar);
         el('captureArea').classList.toggle('portrait-notice',options.layout==='portrait');el('noticeLayout').value=options.layout;el('showMonthComparison').checked=options.showComparison;el('noticeCancelAsAttendance').checked=!!options.cancelAsAttendance;el('hideBalanceExplanation').checked=!!options.hideBalanceExplanation;el('captureArea').classList.toggle('hide-balance-explanation',!!options.hideBalanceExplanation);el('hideNoticeTeachers').checked=!!options.hideNoticeTeachers;el('captureArea').classList.toggle('hide-notice-teachers',!!options.hideNoticeTeachers);el('hideNoticeTimes').checked=!!options.hideNoticeTimes;el('captureArea').classList.toggle('hide-notice-times',!!options.hideNoticeTimes);el('hideNoticeDurations').checked=!!options.hideNoticeDurations;el('captureArea').classList.toggle('hide-notice-durations',!!options.hideNoticeDurations);el('noticeAttendanceOption').hidden=!['auto','select','history','progress','first'].includes(currentTab);
         if(editable){
@@ -718,11 +726,43 @@
     };
     const oldUpdate=updateAll;updateAll=function(...args){oldUpdate(...args);if(!applying)queue();};
     for(const name of ['updateHistoryView','renderPaymentReceipt','renderProgress','renderFirstRegistrationView','renderGuideEstimate','updateTimetableView']){const original=window[name];if(typeof original==='function')window[name]=function(...args){const result=original(...args);queue();return result;};}
-    const oldReset=resetAndUpdate;resetAndUpdate=function(...args){selectedDays.clear();options.source=null;options.previous=null;options.showComparison=false;options.placements=[];options.timetableSource=null;document.querySelectorAll('[data-schedule]').forEach(row=>{delete row.dataset.schedule;delete row.dataset.sourceIds;delete row.dataset.candidateKeys;row.dataset.legacyAggregate='false';});return oldReset(...args);};
+    const oldReset=resetAndUpdate;resetAndUpdate=function(...args){selectedDays.clear();options.synchro=null;options.source=null;options.previous=null;options.showComparison=false;options.placements=[];options.timetableSource=null;document.querySelectorAll('[data-schedule]').forEach(row=>{delete row.dataset.schedule;delete row.dataset.sourceIds;delete row.dataset.candidateKeys;row.dataset.legacyAggregate='false';});return oldReset(...args);};
     const oldClear=clearMonthlyState;clearMonthlyState=function(...args){draftMonth=null;selectedExtraId=null;legacySnapshot=null;options={layout:'compact',showComparison:false,cancelAsAttendance:false,hideNoticeCalendar:false,hideBalanceExplanation:false,hideNoticeTeachers:false,hideNoticeTimes:false,hideNoticeDurations:false,previous:null,source:null,placements:[],timetableSource:null};sourceSnapshot=null;candidateResult=null;candidateGroups=[];sourceContext='';sourceAttempt='';sourcePending='';clearTimeout(sourceTimer);fetchToken++;selectedDays.clear();undo=[];if(el('sourceCandidates'))el('sourceCandidates').hidden=true;document.querySelectorAll('[data-schedule]').forEach(row=>{delete row.dataset.schedule;delete row.dataset.sourceIds;delete row.dataset.candidateKeys;row.dataset.legacyAggregate='false';});return oldClear(...args);};
     const oldSave=saveServerRecord;saveServerRecord=function(...args){refresh();if(currentTab==='history'&&historyMismatch()){setServerRecordStatus('선택 학생의 수업 이력을 다시 불러온 뒤 저장하세요.','warning');return;}if(legacySnapshot){setServerRecordStatus('폐기된 AI예측 저장본은 열람만 가능합니다. 새 계산으로 시작하세요.','warning');return;}const issue=billingIssue();if(issue){setServerRecordStatus(issue,'warning');return;}return oldSave(...args);};
     const oldSaveUi=updateServerSaveModeUi;updateServerSaveModeUi=function(){oldSaveUi();if(legacySnapshot||(currentTab==='history'&&historyMismatch())||billingIssue())document.querySelectorAll('[onclick^="saveServerRecord("]').forEach(b=>b.disabled=true);};
+    function synchroMismatch(){
+        return options.synchro&&(options.synchro.studentId!==matchedStudent()?.id||options.synchro.month!==month());
+    }
+    // Convert a reviewed snapshot to date selections. No weekly recurrence is inferred.
+    function importSynchro(source,rows){
+        if(source.studentId!==matchedStudent()?.id||source.month!==month()||!rows.length)throw Error('학생·월과 선택 수업을 다시 확인해 주세요.');
+        for(const row of rows)C.validateSchedule(row.schedule,month());
+        el('selectList').replaceChildren();
+        for(const id of Object.keys(selectRowDates))delete selectRowDates[id];
+        activeSelectRowId=null;
+        excludedDates.clear();selectCutoffExcludedDates.clear();
+        currentLoadedRecordId='';
+        options.synchro=source;options.source=null;
+        selectedSubject='전체';detailDay=Math.min(...rows.flatMap(row=>row.dates));
+        selectedLessonId='';selectedExtraId=null;
+        el('synchroFundsStatus').textContent='';
+        for(const item of rows){
+            addSelectRow(item.name);
+            const row=el('selectList').lastElementChild;
+            row.querySelector('.sub-hours').value=item.hours;
+            row.querySelector('.sub-rate').value=item.rate;
+            row.querySelector('.rate-mode').value=item.rateMode;
+            row.dataset.schedule=JSON.stringify(item.schedule);
+            row.dataset.legacyAggregate='false';
+            selectRowDates[row.id.slice(5)]=new Set(item.dates);
+        }
+        view='work';switchTab('select');
+    }
     function billingIssue(lessons){
+        if(currentTab==='select'&&options.synchro){
+            if(synchroMismatch())return '학생·월이 달라졌습니다. 선택한 학생의 월별 시간표를 다시 불러오세요.';
+            if(!window.FeeFinancialAuto?.ready())return '월별 시간표에서 이월·초과금과 데스크 수납을 다시 확인해 주세요.';
+        }
         if(['auto','select','history'].includes(currentTab)&&(lessons||activeLessons()).some(r=>r.amount===null))
             return '금액이 미확인인 수업이 있습니다. 단가와 수업 시간을 확인해 주세요. 무료 수업은 0원을 입력하세요.';
         if(currentTab==='first'){
