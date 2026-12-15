@@ -3,6 +3,26 @@ const assert = require('node:assert/strict');
 const totals = require('../notice-totals.js');
 const calendar = require('../calendar-core.js');
 
+test('optional discount rate distinguishes full waiver, invalid input and no discount', () => {
+    for (const rate of [0, 0.7, 10, 12.5, 99.99, 100]) {
+        assert.equal(totals.parseRate(rate), rate);
+        assert.equal(totals.parseRate(String(rate)), rate);
+    }
+    assert.equal(totals.parseRate(''), 0);
+    assert.equal(totals.parseRate('', true), null);
+    for (const rate of [-1, '-0.01', 100.01, '101', Infinity, NaN, null, undefined, '1e309', '12%']) {
+        assert.equal(totals.parseRate(rate), null);
+    }
+});
+
+test('invalid rates leave the balance pending even when charges and payments offset', () => {
+    const invalid = {rate:null, amount:null, discountedBase:null};
+    assert.equal(totals.adjustedTotal(invalid, 93750, -93750), null);
+    assert.equal(totals.adjustedTotal(invalid, -500000), null);
+    assert.equal(totals.adjustedTotal(totals.discount(80000, 100), 93750, -50000), 43750);
+    assert.equal(totals.adjustedTotal(totals.discount(80000, 10), 93750, -50000), 115750);
+});
+
 test('percent discounts use the tuition subtotal, before carry, payment or refund', () => {
     const d = totals.discount(466668, 12.75);
     assert.deepEqual(d, {rate:12.75, amount:59500, discountedBase:407168});

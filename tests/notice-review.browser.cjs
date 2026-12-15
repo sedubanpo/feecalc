@@ -14,6 +14,10 @@ const server=http.createServer((req,res)=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
  try{
  const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'ko-KR',serviceWorkers:'block'}),errors=[];
+ await page.addInitScript(()=>{
+  window.copies=[];
+  Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>copies.push(s),write:async()=>copies.push('image')}});
+ });
  await page.clock.setFixedTime(new Date('2026-12-12T03:00:00Z'));
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await page.route(/https:\/\/.*(cloudfunctions\.net|supabase\.co|run\.app|firestore\.googleapis\.com)\//,r=>r.abort());
@@ -27,7 +31,7 @@ const server=http.createServer((req,res)=>{
     const rows=rpc==='feecalc_desk_payments'?[row('paid','납부',-200000),row('refund','환불',5000)]:[row('carry','전월 초과금',93750,'extra')];
     return{data:{studentId:'qa',month:p.p_month,rows}};
    }
-   if(rpc==='feecalc_save_record'){writes.push(p);return{data:{record_id:crypto.randomUUID(),saved_at:new Date().toISOString()}};}
+   if(['feecalc_save_record','feecalc_update_record'].includes(rpc)){writes.push(p);return{data:{record_id:crypto.randomUUID(),saved_at:new Date().toISOString()}};}
    return{data:rpc==='feecalc_get_app_settings'?{}:[]};
   }};
   queueMicrotask(()=>onState({state:'ready',actor:{uid:'qa',name:'검증'},user:{uid:'qa'},gateway}));return{gateway};
@@ -47,6 +51,81 @@ const server=http.createServer((req,res)=>{
  const value=()=>page.locator('#dispTotal').textContent(),text=()=>page.locator('#generatedTextArea').inputValue();
  const copy=page.locator('[onclick="copyGeneratedText()"]');
  const shot=async(selector,file)=>{if(out)await page.locator(selector).screenshot({path:path.join(out,file+'.png')});};
+ const rate=page.locator('#discountRate');
+ const enter=async input=>{await rate.fill(input);await rate.press('Tab');};
+ const error=page.locator('#discountRateError'),warning='할인율은 0%부터 100%까지 입력할 수 있습니다.';
+ const save=page.locator('[aria-label="새 기록 저장"]'),overwrite=page.locator('#serverUpdateButton');
+ const imageSave=page.locator('#saveNoticeImage'),imageCopy=page.locator('#copyNoticeImage');
+ const checkBlocked=async()=>{
+  assert.equal(await value(),'확인 필요');
+  assert.equal(await text(),warning);
+  assert.equal(await rate.getAttribute('aria-invalid'),'true');
+  for(const action of [save,overwrite,copy,imageSave,imageCopy])assert.ok(await action.isDisabled(),String(action));
+ };
+ const sample={...fixture,currentTab:'auto',studentName:'QC테스트',studentId:'',discountRate:0,adjustmentItems:[],
+  autoRows:[{name:'수학-개별(가상)-1h',hours:1,rate:10000,rateMode:'perClass',days:[1,2]}]};
+ await page.evaluate(s=>{applyCalculatorState(s);FeeCalendar.navigate('calculate');},sample);
+ assert.equal(await value(),'90,000원');
+ await enter('10');
+ assert.equal(await value(),'81,000원');
+ await page.getByRole('button',{name:'1일 수업 내역',exact:true}).click();
+ await page.locator('#dayDetail').getByText('이 회차 제외',{exact:true}).click();
+ assert.equal(await value(),'72,000원');
+ for(const [input,expected] of [['','80,000원'],['0','80,000원'],['12.5','70,000원'],['99.99','8원'],['100','0원']]){
+  await enter(input);
+  assert.equal(await value(),expected);
+  assert.ok(await error.isHidden());
+  assert.equal(await copy.isDisabled(),false);
+ }
+ await rate.fill('');
+ await rate.press('-');
+ assert.ok(await error.isVisible());
+ await checkBlocked();
+ for(const input of ['-1','100.01','101']){
+  await rate.fill(input);
+  assert.ok(await error.isVisible());
+  await rate.press('Tab');
+  assert.equal(await rate.inputValue(),input);
+  assert.equal(await error.innerText(),warning);
+  assert.equal(await page.locator('#workAmount').textContent(),'납부액 확인 필요');
+  assert.match(await page.locator('#dispSubtotal').textContent(),/80,000원/);
+  await checkBlocked();
+ }
+ if(out){
+  await page.evaluate(()=>{document.scrollingElement.scrollTop=0;for(const id of ['controlColumn','calendarWorkspace'])document.getElementById(id).scrollTop=0;});
+  await page.screenshot({path:path.join(out,'discount-input.png'),clip:{x:230,y:73,width:1130,height:675}});
+ }
+ await page.locator('#viewNotice').click();
+ await checkBlocked();
+ assert.ok(await page.locator('#noticeDiscountWarning').isVisible());
+ assert.equal(await page.locator('#dispDiscount').textContent(),'확인 필요');
+ assert.doesNotMatch(await page.locator('#priceSummaryArea').innerText(),/NaN|null|100%|101%/);
+ await shot('#noticeControls','discount-notice');
+ await page.setViewportSize({width:375,height:812});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await page.locator('#noticeDiscountWarning button').click();
+ assert.ok(await rate.evaluate(el=>el===document.activeElement));
+ assert.ok(await error.isVisible());
+ assert.ok(await error.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ await page.setViewportSize({width:1440,height:1000});
+ await enter('10');
+ assert.equal(await value(),'72,000원');
+ assert.match(await text(),/72,000원/);
+ assert.equal(await rate.getAttribute('aria-invalid'),'false');
+ for(const action of [copy,imageSave,imageCopy])assert.equal(await action.isDisabled(),false);
+ // A restored registered record must block actual entry points, including overwrite, until corrected.
+ await show('auto',{discountRate:101});
+ await page.evaluate(()=>{currentLoadedRecordId='mock-record';updateServerSaveModeUi();});
+ await checkBlocked();
+ await page.evaluate(async()=>{
+  await saveServerRecord('insert');await saveServerRecord('update');
+  await copyGeneratedText();await downloadImage();await document.getElementById('copyNoticeImage').onclick();
+ });
+ assert.deepEqual(await page.evaluate(()=>[writes.length,copies.length]),[0,0]);
+ await page.locator('#noticeDiscountWarning button').click();
+ await enter('12.75');
+ for(const action of [save,overwrite,copy,imageSave,imageCopy])assert.equal(await action.isDisabled(),false,String(action));
+ console.log('PASS discount QC, validation, guards and recovery');
  for(const [mode,due] of Object.entries({auto:918,select:-100875,manual:-249200,guide:-134500,first:-196850,history:-351719,payment:-6375})){
   await show(mode);
   const formatted=due.toLocaleString('ko-KR')+'원';
@@ -64,6 +143,12 @@ const server=http.createServer((req,res)=>{
   }
   await page.evaluate(()=>applyCalculatorState(collectCalculatorState()));
   assert.equal(await value(),formatted,mode+' restore');
+  await show(mode,{discountRate:-1});
+  await checkBlocked();
+  await page.locator('#noticeDiscountWarning button').click();
+  await enter('12.75');
+  assert.equal(await value(),formatted,mode+' corrected');
+  assert.notEqual(await text(),warning,mode+' corrected message');
   console.log('PASS',mode,formatted);
  }
  await show('select',{discountRate:0.7,adjustmentItems:[],selectRows:[{...fixture.selectRows[0],dates:[4]}]});
@@ -114,6 +199,14 @@ const server=http.createServer((req,res)=>{
  assert.match(await text(),/이월금 11,250원/);
  assert.doesNotMatch(await text(),/결제링크|입금 부탁/);
  assert.match(await page.locator('#noticeBalanceExplanation').innerText(),/−11,250원/);
+ await page.locator('#returnWork').click();
+ await enter('101');
+ await checkBlocked();
+ assert.equal(await page.locator('#noticeBalanceExplanation').count(),0);
+ await enter('10');
+ assert.equal(await value(),'-11,250원');
+ assert.match(await text(),/이월금 11,250원/);
+ await page.locator('#viewNotice').click();
  await shot('#priceSummaryArea','credit');
  await page.evaluate(()=>document.getElementById('returnWork').click());
  await shot('#adjustmentArea','sources');
@@ -144,6 +237,17 @@ const server=http.createServer((req,res)=>{
   await (await download).saveAs(file);
   assert.equal(fs.readFileSync(file).readUInt32BE(16),2240);
   await page.waitForFunction(()=>writes.length===1);
+  assert.deepEqual(await page.evaluate(()=>[writes[0].p_payload.discountRate,writes[0].p_total_text]),[12.75,'918원']);
+  await page.waitForFunction(()=>!document.getElementById('saveNoticeImage').disabled);
+  await page.locator('#returnWork').click();
+  await enter('101');
+  await checkBlocked();
+  assert.ok(await page.locator('#openNoticeImage').isHidden());
+  await enter('10');
+  await page.locator('#viewNotice').click();
+  await copy.click();
+  await page.waitForFunction(()=>writes.length===2);
+  assert.deepEqual(await page.evaluate(()=>[writes[1].p_payload.discountRate,writes[1].p_total_text,copies[0]]),[10,await value(),await text()]);
  }
  assert.deepEqual(errors,[]);
  console.log('PASS mobile, desktop and grouped charges');

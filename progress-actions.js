@@ -66,7 +66,7 @@
   }el('dayDetail').append(panel);
  }
  function explanation(){
-  el('noticeBalanceExplanation')?.remove();if(currentTab!=='progress')return;
+  el('noticeBalanceExplanation')?.remove();if(currentTab!=='progress'||discountRateIssue())return;
   const adjustments=collectAdjustmentItems();if(!adjustments.length)return;
   const box=document.createElement('section');box.id='noticeBalanceExplanation';
   const title=document.createElement('strong');title.textContent='현재까지 정산';box.append(title);

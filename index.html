@@ -419,10 +419,11 @@
                     <div>
                         <label for="discountRate" class="block text-xs font-bold text-gray-500 mb-1">퍼센트 할인 (%)</label>
                         <div class="flex items-center gap-2">
-                            <input type="number" id="discountRate" min="0" max="100" step="any" value="0" class="flex-1 p-2.5 border border-rose-200 rounded-lg text-right text-sm font-bold focus:border-rose-500 focus:outline-none" placeholder="0" oninput="handleDiscountRateInput()">
+                            <input type="number" id="discountRate" min="0" max="100" step="any" aria-describedby="discountRateHelp" aria-invalid="false" value="0" class="flex-1 p-2.5 border border-rose-200 rounded-lg text-right text-sm font-bold focus:border-rose-500 focus:outline-none" placeholder="0" oninput="handleDiscountRateInput()">
                             <span class="text-sm font-black text-rose-500">%</span>
                         </div>
-                        <p class="mt-1 text-[10px] leading-4 text-slate-600">입력한 비율만큼 수강료 소계에서 차감됩니다.</p>
+                        <p id="discountRateHelp" class="mt-1 text-xs leading-4 text-slate-600">수강료 소계에서 할인합니다. 0~100% 범위에서 소수점도 입력할 수 있습니다.</p>
+                        <p id="discountRateError" role="alert" hidden>할인율은 0%부터 100%까지 입력할 수 있습니다.</p>
                     </div>
                     <div id="calendarDisplayOptionArea" class="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
                         <label class="flex items-center justify-between gap-3 cursor-pointer">
@@ -1374,6 +1375,10 @@
         }
         function renderSiblingSummary(primaryName, primaryAmount) {
             const area = document.getElementById('siblingSummaryArea');
+            if (primaryAmount === null) {
+                area?.classList.add('hidden');
+                return null;
+            }
             if (!area) return primaryAmount || 0;
             const combined = buildCombinedStudentTotals(primaryName, primaryAmount);
             const siblings = combined.rows.filter(item => !item.isPrimary);
@@ -1493,19 +1498,32 @@
 
         function getDiscountRate() {
             const input = document.getElementById('discountRate');
-            const value = parseFloat(input?.value);
-            if (!Number.isFinite(value)) return 0;
-            return Math.min(100, Math.max(0, value));
+            return FeeNoticeTotals.parseRate(input.value, input.validity.badInput);
+        }
+        function discountRateIssue() {
+            return getDiscountRate() === null ? document.getElementById('discountRateError').textContent : '';
+        }
+        function updateDiscountValidation() {
+            const issue = discountRateIssue();
+            const input = document.getElementById('discountRate');
+            input.setAttribute('aria-invalid', String(!!issue));
+            input.setAttribute('aria-describedby', issue ? 'discountRateError' : 'discountRateHelp');
+            document.getElementById('discountRateHelp').hidden = !!issue;
+            document.getElementById('discountRateError').hidden = !issue;
+            return issue;
         }
         function formatDiscountRate(rate = getDiscountRate()) {
             return String(rate);
         }
         function getPercentDiscountInfo(baseAmount = 0) {
-            return FeeNoticeTotals.discount(baseAmount, getDiscountRate());
+            const rate = getDiscountRate();
+            if (rate === null) return { rate: null, amount: null, discountedBase: null };
+            return FeeNoticeTotals.discount(baseAmount, rate);
         }
         function renderNoticeTotal(amount, label, pendingText) {
             const total = document.getElementById('dispTotal');
-            const info = FeeNoticeTotals.describe(amount, label);
+            const invalidRate = !!discountRateIssue();
+            const info = FeeNoticeTotals.describe(invalidRate ? null : amount, label);
             const heading = total.previousElementSibling;
             heading.textContent = info.label;
             if (info.note) {
@@ -1514,13 +1532,18 @@
                 note.textContent = info.note;
                 heading.append(note);
             }
-            total.textContent = pendingText || info.value;
+            total.textContent = invalidRate ? info.value : pendingText || info.value;
             total.parentElement.dataset.balance = info.state;
         }
         function updateDiscountSummaryRow(discountInfo = getPercentDiscountInfo(0)) {
             const row = document.getElementById('dispDiscountRow');
             const value = document.getElementById('dispDiscount');
             if (!row || !value) return;
+            if (discountInfo.rate === null) {
+                row.classList.remove('hidden');
+                value.textContent = '확인 필요';
+                return;
+            }
             const amount = discountInfo.amount || 0;
             row.classList.toggle('hidden', amount <= 0);
             value.innerText = amount > 0 ? `-${amount.toLocaleString()}원 (${formatDiscountRate(discountInfo.rate)}%)` : '0원';
@@ -1926,7 +1949,7 @@
             const name = document.getElementById('studentName').value || '학생명';
             const month = document.getElementById('targetMonth').value;
             const discountInfo = getPercentDiscountInfo(totalAmount);
-            const primaryTotal = discountInfo.discountedBase + adjustment;
+            const primaryTotal = FeeNoticeTotals.adjustedTotal(discountInfo, adjustment);
             const discountLine = getDiscountMessageLine(discountInfo);
             if (collectSiblingRows().length) {
                 document.getElementById('generatedTextArea').value = buildCombinedInfoMessage(name, primaryTotal, month, adjustment, {
@@ -1960,13 +1983,14 @@
             const todayText = `${today.getFullYear()}년 ${today.getMonth() + 1}월 ${today.getDate()}일`;
             const name = document.getElementById('studentName').value || '학생명';
             const month = document.getElementById('targetMonth').value;
-            const finalTotal = discountInfo.discountedBase + summary.adjustment;
+            const finalTotal = FeeNoticeTotals.adjustedTotal(discountInfo, summary.adjustment);
             const discountLine = getDiscountMessageLine(discountInfo);
             const adjustmentLine = buildAdjustmentMessageLines().join('\n');
             const text = `안녕하세요. 에스에듀 반포관입니다.\n\n${name} 학생의 ${month}월 수업 이력을 안내드립니다.\n${todayText} 기준 현재까지 입력된 수업은 총 ${summary.totalCount}회 (${summary.totalHours.toLocaleString()}시간)이며,\n누적 수업 금액은 ${summary.totalAmount.toLocaleString()}원입니다.${discountLine ? `\n${discountLine}` : ''}\n${adjustmentLine}\n${FeeNoticeTotals.message(finalTotal, '현재까지 반영 금액')}\n\n확인 부탁드리며, 수정이 필요한 내용이 있으시면 편하게 말씀해주세요.\n감사합니다.`;
             document.getElementById('generatedTextArea').value = text;
         }
         function handleDiscountRateInput() {
+            updateDiscountValidation();
             if (currentTab === 'payment') { renderPaymentReceipt(); return; }
             refreshGeneratedTextByCurrentMode();
         }
@@ -2344,7 +2368,7 @@
             document.getElementById('dispSubtotal').innerText = subtotal.toLocaleString() + '원';
             const discountInfo = getPercentDiscountInfo(subtotal);
             updateDiscountSummaryRow(discountInfo);
-            const primaryTotal = discountInfo.discountedBase + adj;
+            const primaryTotal = FeeNoticeTotals.adjustedTotal(discountInfo, adj);
             const displayTotal = renderSiblingSummary(name, primaryTotal);
             renderNoticeTotal(displayTotal, '최종 납부액');
             renderCommonReceiptCalendar(allEvents);
@@ -2728,12 +2752,12 @@
             }
             const netTuitionBeforePercent = Math.max(0, totalTuition - totalDiscount);
             const percentDiscountInfo = getPercentDiscountInfo(netTuitionBeforePercent);
-            const balance = percentDiscountInfo.discountedBase + totalAdjustment - totalPaid;
+            const balance = FeeNoticeTotals.adjustedTotal(percentDiscountInfo, totalAdjustment, -totalPaid);
             const discountRow = totalDiscount > 0 ? `<div class="payment-summary-row text-red-500"><span>총 할인액</span><span>-${totalDiscount.toLocaleString()}원</span></div>` : '';
             const percentDiscountRow = percentDiscountInfo.amount > 0 ? `<div class="payment-summary-row text-rose-500"><span>퍼센트 할인 (${formatDiscountRate(percentDiscountInfo.rate)}%)</span><span>-${percentDiscountInfo.amount.toLocaleString()}원</span></div>` : '';
             const adjustmentSummary = totalAdjustment !== 0 ? `<div class="payment-summary-row ${totalAdjustment > 0 ? 'text-[#004094]' : 'text-red-500'}"><span>${totalAdjustment > 0 ? '초과금 조정' : '이월금 조정'}</span><span>${totalAdjustment > 0 ? '+' : ''}${totalAdjustment.toLocaleString()}원</span></div>` : '';
             const paidSummary = totalPaid > 0 ? `<div class="payment-summary-row text-purple-600"><span>기납부 총액</span><span>-${totalPaid.toLocaleString()}원</span></div>` : '';
-            const summaryHtml = `<div class="payment-summary-list"><div class="payment-summary-row text-gray-700"><span>수강료 소계</span><span>${totalTuition.toLocaleString()}원</span></div>${discountRow}${percentDiscountRow}${adjustmentSummary}${paidSummary}</div><div class="payment-balance-row"><span class="text-lg font-black text-gray-800">미납/차액 합계</span><strong id="dispTotal" class="${balance > 0 ? 'text-red-600' : 'text-blue-600'}">${balance.toLocaleString()}원</strong></div>`;
+            const summaryHtml = `<div class="payment-summary-list"><div class="payment-summary-row text-gray-700"><span>수강료 소계</span><span>${totalTuition.toLocaleString()}원</span></div>${discountRow}${percentDiscountRow}${adjustmentSummary}${paidSummary}</div><div class="payment-balance-row"><span class="text-lg font-black text-gray-800">미납/차액 합계</span><strong id="dispTotal" class="${balance > 0 ? 'text-red-600' : 'text-blue-600'}"></strong></div>`;
             document.getElementById('priceSummaryArea').innerHTML = summaryHtml;
             renderNoticeTotal(balance, '추가 납부액');
             document.getElementById('priceSummaryArea').classList.remove('hidden');
@@ -2916,7 +2940,7 @@
 
             const discountInfo = getPercentDiscountInfo(summary.totalAmount);
             const discountRow = discountInfo.amount > 0 ? `<div class="history-discount flex justify-between text-rose-500 font-bold text-sm"><span>퍼센트 할인 (${formatDiscountRate(discountInfo.rate)}%)</span><span>-${discountInfo.amount.toLocaleString()}원</span></div>` : '';
-            const finalTotal = discountInfo.discountedBase + adjustment;
+            const finalTotal = FeeNoticeTotals.adjustedTotal(discountInfo, adjustment);
             summaryArea.innerHTML = `<div class="border-t-2 border-gray-200 pt-3 space-y-2 mb-5">
                 <div class="flex justify-between text-gray-600 font-bold text-sm"><span>현재까지 입력 수업</span><span>${summary.totalCount}회 / ${summary.totalHours.toLocaleString()}시간</span></div>
                 <div class="flex justify-between text-gray-700 font-bold text-sm"><span>수업 누계</span><span>${summary.totalAmount.toLocaleString()}원</span></div>
@@ -2926,7 +2950,7 @@
             </div>
             <div class="flex justify-between items-center bg-gray-50 p-4 rounded-xl border border-gray-100">
                 <span class="text-base font-black text-gray-800">현재까지 발생 금액</span>
-                <span id="dispTotal" class="text-3xl font-black text-green-600">${finalTotal.toLocaleString()}원</span>
+                <span id="dispTotal" class="text-3xl font-black text-green-600"></span>
             </div>`;
             renderNoticeTotal(finalTotal, '현재까지 발생 금액');
             summaryArea.classList.remove('hidden');
@@ -3042,11 +3066,11 @@
             }
             const adj = getAdjustmentTotal();
             const discountInfo = getPercentDiscountInfo(totalAmount);
-            const finalTotal = discountInfo.discountedBase + adj;
+            const finalTotal = FeeNoticeTotals.adjustedTotal(discountInfo, adj);
             document.getElementById('dispSubtotal').innerText = totalAmount.toLocaleString() + '원';
             updateDiscountSummaryRow(discountInfo);
             renderAdjustmentSummary();
-            document.getElementById('dispTotal').innerText = finalTotal.toLocaleString() + '원';
+            document.getElementById('dispTotal').innerText = finalTotal === null ? '확인 필요' : finalTotal.toLocaleString() + '원';
             renderCommonReceiptCalendar(visibleAiData.map(d => ({ day: d.day, name: parseSubjectInfo(d.name).mainName, rawName: d.name, isPredicted: d.type === 'predicted', durationHours: parseDurationHours(parseSubjectInfo(d.name).timeText) })));
             updateInfoText(totalAmount, adj);
         }
@@ -3183,7 +3207,7 @@
             const discountInfo = getPercentDiscountInfo(summary.base);
             summary.discountInfo = discountInfo;
             const commonAdjustment = getAdjustmentTotal();
-            summary.total = discountInfo.discountedBase + summary.adjustment + commonAdjustment;
+            summary.total = FeeNoticeTotals.adjustedTotal(discountInfo, summary.adjustment, commonAdjustment);
             updateDiscountSummaryRow(discountInfo);
             renderAdjustmentSummary(collectAdjustmentItems(), { extraAmount: summary.adjustment, extraLabel: '학생별 이월·초과금' });
             const displayTotal = renderSiblingSummary(label, summary.total);
@@ -3191,7 +3215,7 @@
             if (isReceiptCalendarDetailsHidden()) renderPlainReceiptCalendar();
             updateReceiptCalendarVisibility();
             document.getElementById('receiptGuideList').innerHTML = `<li><b>추산 기준:</b> 최근 수업 참석 현황을 바탕으로 계산된 대략 금액입니다.</li>` + normalizeGuideMessages(guideMessages).filter(item => item.text).map(item => `<li><b>${escapeHtml(item.title)}:</b> ${escapeHtml(item.text)}</li>`).join('');
-            document.getElementById('generatedTextArea').value = buildGuideEstimateMessage(rows, summary);
+            document.getElementById('generatedTextArea').value = discountRateIssue() || buildGuideEstimateMessage(rows, summary);
         }
 
         function getDefaultFirstRegStartDate() {
@@ -3337,13 +3361,13 @@
             renderAdjustmentSummary();
             const discountInfo = getPercentDiscountInfo(subtotal);
             updateDiscountSummaryRow(discountInfo);
-            const primaryTotal = discountInfo.discountedBase + adj;
+            const primaryTotal = FeeNoticeTotals.adjustedTotal(discountInfo, adj);
             const displayTotal = renderSiblingSummary(name, primaryTotal);
             renderNoticeTotal(displayTotal, '최종 납부액');
             renderCommonReceiptCalendar(calendarEvents);
             renderFirstRegistrationCalendar(calendarEvents);
             document.getElementById('receiptGuideList').innerHTML = `<li><b>첫 등록:</b> 첫 등록 수강료는 선택한 요일 수 × 4주 기준으로 책정됩니다.</li><li><b>월말 정산:</b> 월말 정산 작업을 통해 실제 진행 수업 기준의 초과금 또는 이월금을 다음 달 수강료에 반영합니다.</li>` + normalizeGuideMessages(guideMessages).filter(item => item.text).map(item => `<li><b>${escapeHtml(item.title)}:</b> ${escapeHtml(item.text)}</li>`).join('');
-            document.getElementById('generatedTextArea').value = buildFirstRegistrationMessage(name, primaryTotal, month, adj, discountInfo);
+            document.getElementById('generatedTextArea').value = discountRateIssue() || buildFirstRegistrationMessage(name, primaryTotal, month, adj, discountInfo);
         }
 
         function setActiveTtRow(idx) { activeTtRowIndex = idx; document.querySelectorAll('#ttList > div').forEach((row, i) => row.classList.toggle('active-row', i === idx)); renderCalendar(); }
@@ -3589,11 +3613,11 @@
                 tbody.innerHTML += `<tr class="border-b border-dashed border-gray-200"><td class="py-2 pl-1 pr-2 align-top"><div class="flex items-center flex-wrap gap-y-1 mb-0.5"><span class="font-extrabold text-gray-800 text-base mr-1">${escapeHtml(g.info.mainName)}</span>${timeDisplay}${badges}</div><div class="text-xs text-gray-500 pl-0.5">${buildRateDetail(g.count, g.duration, g.price, g.rateMode, '월')}</div></td><td class="py-2 pr-1 text-right font-mono text-base font-black text-gray-800 align-top pt-1.5">${g.total.toLocaleString()}원</td></tr>`;
             });
             const discountInfo = getPercentDiscountInfo(totalAmount);
-            const finalTotal = discountInfo.discountedBase + adj;
+            const finalTotal = FeeNoticeTotals.adjustedTotal(discountInfo, adj);
             document.getElementById('dispSubtotal').innerText = totalAmount.toLocaleString() + '원';
             updateDiscountSummaryRow(discountInfo);
             renderAdjustmentSummary();
-            document.getElementById('dispTotal').innerText = finalTotal.toLocaleString() + '원';
+            document.getElementById('dispTotal').innerText = finalTotal === null ? '확인 필요' : finalTotal.toLocaleString() + '원';
             renderTtCalendar(calendarEvents);
             renderCalendar();
             updateInfoText(totalAmount, adj);
@@ -3878,7 +3902,8 @@
                 targetMonth: parseInt(document.getElementById('targetMonth').value, 10) || (new Date().getMonth() + 1),
                 adjustment: parseInt(document.getElementById('adjustment').value, 10) || 0,
                 adjustmentItems: collectAdjustmentItems(true),
-                discountRate: getDiscountRate(),
+                // Preserve out-of-range edits in local undo snapshots. Saving is guarded separately.
+                discountRate: getDiscountRate() ?? document.getElementById('discountRate').value,
                 messageTemplateType: document.getElementById('messageTemplateType').value,
                 messagePaymentType: document.getElementById('messagePaymentType').value,
                 customTransferAccount: document.getElementById('customTransferAccount').value,
@@ -4129,6 +4154,11 @@
                 return;
             }
             const payload = options.snapshot || collectCalculatorState();
+            if (discountRateIssue() || FeeNoticeTotals.parseRate(payload.discountRate ?? payload.discountPercent ?? 0) === null) {
+                const error = document.getElementById('discountRateError').textContent;
+                setServerRecordStatus(error, 'warning');
+                return { error };
+            }
             const totalText = options.totalText || document.getElementById('dispTotal')?.innerText || '0원';
             const savedRecordId = currentLoadedRecordId;
             if (options.expectedEpoch !== undefined && options.expectedEpoch !== authEpoch) return {error:'로그인 상태가 바뀌었습니다.'};
@@ -4154,8 +4184,8 @@
                 // Shared prices are saved explicitly, not as a side effect of saving a student.
                 const settingsSaved = true;
                 if (authEpoch !== staffAuthEpoch) return;
+                if (discountRateIssue()) throw new Error(discountRateIssue());
                 const params = {
-
                     p_student_name: payload.studentName || '',
                     p_target_year: payload.targetYear || null,
                     p_target_month: payload.targetMonth || null,
@@ -4393,13 +4423,13 @@
         switchTab = function(tab){ __origSwitchTab(tab); showTabHelp(tab); updateCoreDataArea(tab); };
     </script>
     <link rel="stylesheet" href="fee-ui.css?v=20261004-planning">
-    <script src="notice-totals.js?v=20261212-settlement"></script>
+    <script src="notice-totals.js?v=20261215-discount"></script>
     <script src="financial-sources-core.js?v=20261204-confirmed-session"></script>
     <script src="fee-ui.js?v=20260930-funds"></script>
     <script src="discount-core.js?v=20261013-discount"></script>
     <script src="record-history.js?v=20261025-versions"></script>
     <script src="progress-core.js?v=20261104-prior-makeup"></script>
-    <script src="progress-ui.js?v=20261212-settlement"></script>
+    <script src="progress-ui.js?v=20261215-discount"></script>
     <link rel="stylesheet" href="workspace-ui.css?v=20260918">
     <script src="workspace-ui.js?v=20260930-layout-compact"></script>
     <script src="subject-icons.js?v=20260930-compact"></script>
@@ -4408,13 +4438,13 @@
     <script src="calendar-core.js?v=20261214-synchro"></script>
     <script src="selection-ui.js?v=20261202-shared-selection"></script>
     <script src="month-picker.js?v=20261202-month-picker"></script>
-    <link rel="stylesheet" href="calendar-workspace.css?v=20261212-settlement">
-    <script src="calendar-workspace.js?v=20261214-synchro"></script>
+    <link rel="stylesheet" href="calendar-workspace.css?v=20261215-discount">
+    <script src="calendar-workspace.js?v=20261215-discount"></script>
     <script src="temporary-lessons.js?v=20261202-shared-selection"></script>
     <script src="calendar-dialogs.js?v=20261214-synchro"></script>
     <link rel="stylesheet" href="financial-sources.css?v=20260930-funds">
     <script src="financial-sources.js?v=20261214-synchro"></script>
-    <script src="progress-actions.js?v=20261027-draft-financial"></script>
+    <script src="progress-actions.js?v=20261215-discount"></script>
     <script src="prior-notice.js?v=20261104-prior-makeup"></script>
     <link rel="stylesheet" href="prior-notice.css?v=20261003-usage-audit">
     <link rel="stylesheet" href="monthly-history.css?v=20261202-period-cards">

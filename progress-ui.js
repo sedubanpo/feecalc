@@ -262,7 +262,7 @@ function renderProgressReceipt(result,bound) {
     tbody.classList.add('progress-receipt');
     const subtotal=result.actualAmount+result.predictedAmount,discount=getPercentDiscountInfo(subtotal);
     progressEl('dispSubtotal').textContent=progressMoney(subtotal);updateDiscountSummaryRow(discount);renderAdjustmentSummary();
-    const total=discount.discountedBase+(Number(progressEl('adjustment').value)||0);
+    const total=FeeNoticeTotals.adjustedTotal(discount,Number(progressEl('adjustment').value)||0);
     const pendingText=!bound?'조회 필요':!progressVerified||!globalThis.FeeFinancialAuto?.ready()?'최신 확인 필요':result.pending?'확인 필요':'';
     renderNoticeTotal(pendingText?null:total,settlement?'잔여 수강료':'예상 납부액',pendingText);
     progressEl('captureArea').classList.add('progress-document');
@@ -271,7 +271,7 @@ function renderProgressReceipt(result,bound) {
     if(!legend){legend=document.createElement('p');legend.id='progressCalendarLegend';progressEl('receiptMiniCalGrid').after(legend);}
     legend.textContent=`진행 수업 ${progressMoney(result.actualAmount)} · 예상 ${progressMoney(result.predictedAmount)} | 점선: 예상·임시 · 회색: 결석예고(0원)`;
     legend.hidden=false;
-    progressEl('generatedTextArea').value=!bound?'인트라넷 수업을 먼저 불러와 주세요.':!progressVerified||!globalThis.FeeFinancialAuto?.ready()?'최신 수업·이월·초과금·데스크 수납을 확인해야 합니다. 수업 불러오기로 다시 조회해 주세요.':result.pending?'금액·시간이 미확인인 수업이 있습니다. 인트라넷에서 확인한 뒤 다시 불러와 주세요.':buildProgressMessage(result,total,discount);
+    progressEl('generatedTextArea').value=discountRateIssue()||(!bound?'인트라넷 수업을 먼저 불러와 주세요.':!progressVerified||!globalThis.FeeFinancialAuto?.ready()?'최신 수업·이월·초과금·데스크 수납을 확인해야 합니다. 수업 불러오기로 다시 조회해 주세요.':result.pending?'금액·시간이 미확인인 수업이 있습니다. 인트라넷에서 확인한 뒤 다시 불러와 주세요.':buildProgressMessage(result,total,discount));
 }
 function buildProgressMessage(result,total,discount) {
     const adjustments=collectAdjustmentItems();

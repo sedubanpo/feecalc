@@ -17,12 +17,26 @@
         return Number((product + divisor / 2n) / divisor);
     }
 
+    // A cleared optional field means no discount. A partially typed number can
+    // have the same empty value in the DOM, but must not produce a payable amount.
+    function parseRate(value, badInput = false) {
+        if (badInput || !['string', 'number'].includes(typeof value)) return null;
+        const rate = Number(value);
+        return Number.isFinite(rate) && rate >= 0 && rate <= 100 ? rate : null;
+    }
+
     function discount(baseAmount, inputRate) {
         const rate = Number.isFinite(inputRate) ? Math.min(100, Math.max(0, inputRate)) : 0;
         const base = Number.isFinite(Number(baseAmount)) ? Math.max(0, Number(baseAmount)) : 0;
         // Preserve nearest-won rounding, but never deduct more than the subtotal.
         const amount = rate === 0 ? 0 : rate === 100 ? base : Math.min(base, roundedDiscount(base, rate));
         return { rate, amount, discountedBase: base - amount };
+    }
+
+    function adjustedTotal(discountInfo, ...adjustments) {
+        // Adding a payment to a missing base would coerce null to a full waiver.
+        if (!Number.isFinite(discountInfo.discountedBase)) return null;
+        return adjustments.reduce((total, adjustment) => total + adjustment, discountInfo.discountedBase);
     }
 
     function describe(amount, label) {
@@ -40,7 +54,7 @@
         return result.label + ': ' + result.value;
     }
 
-    const api = { discount, describe, message };
+    const api = { parseRate, discount, adjustedTotal, describe, message };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.FeeNoticeTotals = api;
 })(globalThis);
