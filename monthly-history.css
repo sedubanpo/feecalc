@@ -77,3 +77,101 @@ body.monthly-history-active #workspaceGrid{display:none!important}
 .mh-paper.mh-scroll-paper .mh-event{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 4px;min-height:0;padding:2px 4px;margin:2px 0;border-radius:4px;line-height:1.35}
 .mh-scroll-paper .mh-event strong{font-size:11px}.mh-scroll-paper .mh-event span{margin:0;font-size:10px}
 .mh-export:has(.mh-scroll-paper){width:820px}
+
+
+/* A single month can be reviewed side by side with the notice it produces. */
+#monthlyHistory {padding-top:20px}
+.mh-toolbar {margin-bottom:16px}
+.mh-query {padding:12px 0}
+#mhStatus {margin:8px 0 0;min-height:20px}
+.mh-flow {margin:12px 0 20px}
+#monthlyHistory .mh-flow button {min-width:0;padding:12px 18px}
+#monthlyHistory .mh-flow strong span {font-size:17px;font-variant-numeric:tabular-nums}
+.mh-selected-context {margin-bottom:12px}
+.mh-selected-context span,.mh-subject-panel .mh-hint {font-size:12px}
+.mh-estimate,.mh-paper-summary {font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere}
+.mh-estimate {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);border-radius:14px;background:#fffefa;margin-bottom:24px}
+.mh-editor,.mh-story {padding:22px 26px;min-width:0}
+.mh-editor-heading {display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.mh-editor-heading h2,.mh-subject-panel h3 {font-weight:700;font-size:18px;letter-spacing:-.02em}
+#monthlyHistory #mhReset {min-height:40px;font-size:12px;padding:6px 10px;flex-shrink:0}
+.mh-inputs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.mh-input label {display:block;font-size:14px;font-weight:700;margin-bottom:5px}
+.mh-input small,.mh-draft-note,.mh-basis {display:block;color:#526777;font-size:12px;line-height:1.6;margin:5px 0 0}
+.mh-draft-note {border-top:1px solid #dce3e2;margin-top:17px;padding-top:12px}
+.mh-entry {position:relative}
+.mh-entry span {position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#526777;font-size:14px;pointer-events:none}
+#monthlyHistory .mh-entry input {width:100%;min-width:0;height:44px;font-size:15px}
+#monthlyHistory .mh-entry input[inputmode] {padding-right:34px;text-align:right;font-size:16px;font-weight:600}
+#monthlyHistory .mh-entry input::placeholder {color:#576d79;opacity:1;font-weight:400;font-size:14px}
+#monthlyHistory .mh-entry input[aria-invalid=true] {border-color:#bd3340;background-color:#fff8f7}
+#monthlyHistory .mh-input-error {color:#a42b36;font-weight:500}
+#monthlyHistory .mh-story {background:#edf4f2;border-radius:0 14px 14px 0;width:auto}
+.mh-conclusion :is(h2,h3) {font-size:21px;line-height:1.4;font-weight:700;margin:0;text-wrap:balance}
+.mh-conclusion p {font-size:14px;line-height:1.65;margin:5px 0 0;text-wrap:pretty}
+.mh-conclusion .mh-reason {color:#405966;font-size:13px}
+.mh-breakdown {margin:14px 0 0;padding-top:9px;border-top:1px solid #c4d6d2}
+.mh-breakdown>div {display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:5px 0;font-size:14px}
+.mh-breakdown dt {color:#435964}
+.mh-breakdown dd {margin:0;font-weight:600;text-align:right;white-space:nowrap}
+.mh-breakdown .mh-sum {font-weight:700;margin-top:4px;border-top:1px solid #c4d6d2;padding:9px 0 6px}
+.mh-breakdown .mh-sum dt {color:#18314b}
+.mh-breakdown .mh-sum dd {font-size:16px;font-weight:700}
+.mh-breakdown .mh-sum:last-child dd {font-size:19px}
+.mh-subject-panel {min-width:0;padding:12px 0}
+.mh-subject-panel .mh-future {display:flex;justify-content:space-between;flex-wrap:wrap;font-size:14px;margin-top:14px}
+.mh-paper-summary .mh-conclusion {background:#edf4f2;border-radius:12px;padding:20px 24px}
+.mh-paper-summary .mh-conclusion h3 {font-size:23px;margin:0}
+.mh-paper-summary .mh-conclusion p {font-size:16px}
+.mh-paper-summary .mh-breakdown {margin-top:10px;padding:6px 22px 0;border:0}
+.mh-paper-summary .mh-breakdown>div {font-size:16px;padding:7px 0}
+.mh-paper-summary .mh-breakdown .mh-sum dd {font-size:19px}
+.mh-paper-summary .mh-basis,.mh-paper-summary .mh-paper-groups,.mh-change-note {font-size:14px;margin:10px 0 0;line-height:1.7;overflow-wrap:anywhere}
+.mh-paper-summary .mh-paper-groups {padding-top:12px;border-top:1px solid #dce3e2}
+.mh-comparison .mh-change-note {font-size:13px}
+.mh-comparison tr>td {overflow-wrap:anywhere}
+.mh-paper .mh-parent-calendar {margin-top:24px}
+@media(max-width:1100px){
+ .mh-estimate {grid-template-columns:1fr 1fr}
+ .mh-editor,.mh-story {padding:18px}
+ .mh-inputs {gap:12px}
+}
+@media(max-width:900px){
+ .mh-estimate {grid-template-columns:minmax(0,1fr)}
+ #monthlyHistory .mh-story {order:-1;border-radius:14px 14px 0 0}
+ #monthlyHistory .mh-flow button {padding:10px 8px;display:block}
+ .mh-flow strong,.mh-flow small {display:block}
+ #monthlyHistory .mh-flow strong span {font-size:14px;overflow-wrap:anywhere}
+}
+@media(max-width:760px){
+ #monthlyHistory {padding-top:14px}
+ .mh-editor,.mh-story {padding:16px}
+ .mh-inputs {gap:14px}
+ .mh-editor-heading h2,.mh-subject-panel h3 {font-size:16px}
+ .mh-conclusion h2,.mh-paper-summary .mh-conclusion h3 {font-size:19px}
+ .mh-subject-panel {width:100%}
+ #mhPages .mh-paper-summary .mh-conclusion {padding:14px}
+ #mhPages .mh-paper-summary .mh-breakdown {padding:4px}
+ #mhPages .mh-paper-summary :is(.mh-breakdown>div,.mh-conclusion p) {font-size:14px}
+ #mhPages .mh-comparison table {table-layout:fixed;width:100%;font-size:12px}
+ #mhPages .mh-comparison :is(th,td) {padding:8px 2px;word-break:keep-all;overflow-wrap:anywhere}
+ #mhPages .mh-transfer b {font-size:14px;overflow-wrap:anywhere}
+ #mhPages .mh-table {table-layout:fixed}
+ #mhPages .mh-table :is(th,td) {overflow-wrap:anywhere;white-space:normal}
+}
+@media(max-width:560px){
+ .mh-inputs {grid-template-columns:minmax(0,1fr)}
+ .mh-input label {display:inline-block;margin:0}
+ .mh-input {display:grid;grid-template-columns:42% minmax(0,1fr);align-items:center}
+ .mh-input small {grid-column:1/-1}
+ .mh-input:has(#mh-reason) {display:block}
+ #mh-reason {margin-top:5px}
+ .mh-selected-context span {display:none}
+ #monthlyHistory .mh-flow strong span {font-size:12px}
+ #monthlyHistory .mh-flow button {padding:10px 5px}
+ .mh-breakdown>div {font-size:13px}
+ .mh-breakdown dd {font-size:13px}
+ .mh-breakdown .mh-sum:last-child dd {font-size:16px}
+ .mh-toolbar .mh-actions {gap:6px}
+ #monthlyHistory .mh-actions button {padding:7px 8px}
+}

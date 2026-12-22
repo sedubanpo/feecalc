@@ -15,6 +15,107 @@
    if(r.closing!==null&&(r.blockers.length||![r.opening,r.charges,r.paid].every(known)||Math.abs(r.opening+r.charges-r.paid-r.closing)>0.011))throw Error('정산 합계가 일치하지 않습니다.');
   });return data;
  }
+ // All edits are local to a validated three-month snapshot. Rates are never
+ // reconstructed from rounded per-hour prices, and manual totals replace a source.
+ const round=v=>Math.round(v*100)/100;
+ function parseAmount(raw){
+  const text=String(raw??'').trim();
+  if(!text)return null;
+  if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text))return NaN;
+  const value=Number(text.replaceAll(',',''));
+  return known(value)?value:NaN;
+ }
+ function projectMonths(data,edits={}){
+  const result=[];
+  for(const source of data.months){
+   const edit=edits[source.month]||{},previous=result.at(-1);
+   const quote=parseAmount(edit.quote),payment=parseAmount(edit.payment),remaining=parseAmount(edit.remaining);
+   const reason=String(edit.reason||'').trim(),errors={};
+   for(const [field,value] of Object.entries({quote,payment,remaining})){
+    if(Number.isNaN(value))errors[field]='0~100억 원 범위에서 소수 둘째 자리까지 입력하세요.';
+   }
+   const recorded=source.lessons.filter(l=>!l.scheduled),scheduled=source.lessons.filter(l=>l.scheduled);
+   const sum=rows=>rows.every(l=>known(l.amount))?round(rows.reduce((n,l)=>n+l.amount,0)):null;
+   const scheduledFee=sum(scheduled);
+   const validCharges=known(source.charges)&&known(scheduledFee)&&source.lessons.every(l=>known(l.amount))&&
+    Math.abs(sum(source.lessons)-source.charges)<=0.011;
+   const done=validCharges?round(source.charges-scheduledFee):null;
+   const saved=source.nextOpeningSource==='saved';
+   const blockers=[...source.blockers];
+   if(saved&&!known(source.nextOpening))blockers.push('다음 달에 따로 입력한 시작 잔액을 확인해 주세요.');
+   if(!validCharges&&!blockers.length)blockers.push('수업별 금액과 수업료 합계를 확인해 주세요.');
+   if(source.receipts.some(item=>item.blocked||!known(item.amount))&&!blockers.length)blockers.push('납부·환불 기록을 확인해 주세요.');
+   // Carry an edited estimate forward only across a verified automatic link.
+   const linked=previous&&source.openingSource==='automatic'&&known(previous.source.closing)&&
+    previous.source.closing===source.opening&&previous.source.nextOpeningSource!=='saved';
+   const inherit=linked&&previous.plan.affectsNext;
+   const opening=inherit?previous.closing:source.opening;
+   if(inherit&&!known(opening))blockers.push(monthName(previous.month)+'의 예상 정산을 먼저 확인해 주세요.');
+   const hasPaid=source.paidSource==='saved'||source.receipts.length>0||source.paid!==0;
+   const paid=payment===null?source.paid:payment;
+   const hasActivity=!!(source.lessons.length||source.receipts.length||source.openingSource==='saved'||source.paidSource==='saved'||opening||payment!==null||remaining!==null||quote!==null);
+   if(hasActivity&&!hasPaid&&payment===null&&(source.provisional||source.charges>0))errors.payment='납부 기록이 없습니다. 납부액을 확인하고 미납이면 0을 입력하세요.';
+   if(hasActivity&&source.provisional&&!scheduled.length&&remaining===null)errors.remaining='등록된 예정 수업이 없습니다. 남은 수업이 없으면 0을 입력하세요.';
+   if(reason.length>100)errors.reason='변경 내용은 100자 이내로 입력하세요.';
+   const future=errors.remaining?null:remaining===null?scheduledFee:remaining;
+   const overrideSchedule=known(remaining)&&remaining!==scheduledFee;
+   const charges=known(done)&&known(future)?round(done+future):null;
+   const total=known(opening)&&known(charges)?round(opening+charges):null;
+   const canCalculate=known(total)&&known(paid)&&known(round(total-paid))&&known(source.closing)&&!blockers.length;
+   if(!canCalculate&&!blockers.length&&!Object.keys(errors).length)blockers.push('원본 정산 금액과 수업료 범위를 확인해 주세요.');
+   const closing=canCalculate&&!Object.keys(errors).length?round(total-paid):null;
+   const changed=payment!==null||remaining!==null||!!inherit;
+   const plan={quote,payment,remaining,reason,done,scheduledFee,scheduledCount:scheduled.length,recordedCount:recorded.length,
+    hasPaid,hasActivity,errors,total,future,overrideSchedule,inherit:!!inherit,changed,affectsNext:!saved&&changed&&closing!==source.closing,
+    delta:known(total)&&known(quote)?round(total-quote):null};
+   result.push({...source,source,plan,opening,charges,paid,closing,blockers,provisional:source.provisional||changed,
+    lessons:overrideSchedule?recorded:source.lessons,
+    nextOpening:saved?source.nextOpening:closing,openingAdjustment:saved&&known(closing)?round(source.nextOpening-closing):null});
+  }
+  return result;
+ }
+ function explanation(r){
+  const p=r.plan,month=monthName(r.month),next=monthName(shift(r.month,1));
+  if(r.blockers.length)return {title:'정산 내역 확인 필요',text:r.blockers.join(' ')};
+  if(!p.hasActivity)return {title:'등록된 수업·납부 내역이 없어요',text:'학생과 조회 월을 확인해 주세요.'};
+  if(!known(r.closing))return {title:'예상 금액 확인 필요',text:Object.values(p.errors)[0]||'수업과 납부 내역을 확인해 주세요.'};
+  const balance=r.closing,adjusted=r.nextOpeningSource==='saved';
+  const title=balance===0?month+' 정산 차액 0원':
+   adjusted?month+(balance<0?' 이월금 ':' 초과금 ')+money(balance):
+   next+' 수강료'+(balance<0?'에서 ':'에 ')+money(balance)+(balance<0?' 차감':' 추가')+(r.provisional?' 예상':'');
+  let text;
+  if(r.paid<0)text='이번 달에는 납부액보다 환불액이 '+money(r.paid)+' 많아요. 이 차액을 정산에 반영했어요.';
+  else if(p.total<0)text='지난달 이월금에서 이번 달 수업료를 빼고 '+money(p.total)+'이 남아요.'+(r.paid>0?' 이번 달에 낸 '+money(r.paid)+'도 함께 이월해요.':'');
+  else if(balance===0)text='이번 달 정산 금액과 이미 낸 금액이 '+money(p.total)+'으로 같아요.';
+  else if(balance<0)text='먼저 낸 '+money(r.paid)+'에서 이번 달 정산 금액 '+money(p.total)+'을 빼면 '+money(balance)+'이 남아요.';
+  else text='이번 달 정산 금액은 '+money(p.total)+'으로, 이미 낸 '+money(r.paid)+'보다 '+money(balance)+' 많아요.';
+  return {title,text};
+ }
+ function changeText(r){
+  const {delta,quote,total}=r.plan;
+  if(!known(delta))return '';
+  if(total<0)return '처음 안내한 '+money(quote)+'보다 '+money(delta)+' 줄어 '+money(total)+'이 남아요.';
+  const start='처음 안내한 '+money(quote)+'에서 ';
+  return delta===0?'처음 안내한 '+money(quote)+'과 같아요.':start+money(delta)+(delta>0?' 늘어 ':' 줄어 ')+money(total)+'이 되었어요.';
+ }
+ function planLines(r){
+  const p=r.plan,previous=monthName(shift(r.month,-1));
+  return [
+   ['진행 수업료',p.done],['남은 수업료',p.future],
+   [previous+(r.opening<0?' 이월금':r.opening>0?' 초과금':' 정산 차액')+(p.inherit?' · 예상':r.openingSource==='saved'?' · 조정':''),r.opening],
+   ['이번 달 정산 금액',p.total],
+   [r.paid<0?'납부액 초과 환불':'이미 낸 금액'+(p.payment===null&&r.paidSource==='saved'?' · 조정':''),known(r.paid)&&!p.errors.payment?-r.paid:null],
+   [r.closing===null?'정산 차액':r.closing>0?'초과금':r.closing<0?'이월금':'정산 차액',r.closing]
+  ];
+ }
+ function planMessage(r){
+  const p=r.plan,n=explanation(r);
+  return [n.title,n.text,changeText(r),p.reason,
+   ...planLines(r).map(([label,v])=>label+' '+signed(v)),
+   r.nextOpeningSource==='saved'?onwardExplanation(r):'',
+   r.provisional?'예상 금액은 이후 수업과 납부 내역에 따라 달라질 수 있어요.':''
+  ].filter(Boolean).join('\n');
+ }
  function groups(row){const map=new Map();for(const l of row.lessons){const name=subject(l);if(!map.has(name))map.set(name,{name,count:0,minutes:0,amount:0,pending:false,ids:[]});const g=map.get(name);g.count++;g.minutes+=l.minutes||0;g.pending||=!known(l.amount);g.amount+=l.amount||0;g.ids.push(l.id);}return [...map.values()];}
  const monthName=m=>Number(m.slice(5))+'월';
  const terms={credit:'이월금(−)은 미리 낸 금액이에요. 다음 달 수강료에서 빼요.',due:'초과금(+)은 납부액보다 더 발생한 수업료예요. 다음 달 수강료에 더해요.'};
@@ -45,7 +146,11 @@
  }
  function onwardExplanation(last){
   const next=monthName(shift(last.month,1));
-  if(last.nextOpeningSource==='saved')return `${next}에는 별도로 입력한 시작 잔액 ${signed(last.nextOpening)}이 적용돼요.`;
+  if(last.nextOpeningSource==='saved'){
+   const difference=last.openingAdjustment;
+   return `${next}에는 별도로 입력한 시작 잔액 ${signed(last.nextOpening)}이 적용돼요.`+
+    (known(difference)&&difference!==0?` 이번 달 정산 결과와의 차이는 ${signed(difference)}이에요.`:'');
+  }
   if(last.closing===0)return `${next}로 넘어가는 잔액은 0원${last.provisional?'으로 예상돼요':'이에요'}.`;
   return narrative(last).title;
  }
@@ -54,6 +159,8 @@
   const summaries=months.map(r=>[
    r.month+' 정산'+(r.provisional?' (잠정)':''),
    '시작 잔액 '+signed(r.opening),'수업료 '+signed(r.charges),
+   ...(r.plan?[changeText(r),r.plan.reason,'진행 수업료 '+money(r.plan.done)+' · 남은 수업료 '+money(r.plan.future),
+    r.plan.changed?'입력한 예상 내역을 반영했어요.':''].filter(Boolean):[]),
    '납부·환불 반영 '+signed(-r.paid),'월말 잔액 '+signed(r.closing)
   ].join('\n'));
   return [data.studentName+' 학생 · '+months[0].month+' ~ '+last.month+' 수강료 정산 안내',
@@ -61,6 +168,9 @@
    '조회 기준 '+new Date(data.asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})
   ].join('\n\n');
  }
- function message(data,row){const n=narrative(row);return `${data.studentName} 학생 · ${row.month} 수업·정산 안내\n${n.title}\n${n.text}\n\n${terms.credit}\n${terms.due}\n\n${groups(row).map(g=>`${g.name} ${g.count}건: ${g.pending?'확인 필요':money(g.amount)}`).join('\n')}\n\n전월 잔액 ${signed(row.opening)} + 수업료 ${money(row.charges)} − 순수납액 ${row.paid<0?'−':''}${money(row.paid)} = 잔액 ${signed(row.closing)}${row.openingSource==='saved'?'\n전월 잔액은 저장된 시작 잔액을 사용했습니다.':''}${row.paidSource==='saved'?'\n순수납액은 인트라넷에서 저장한 조정 금액을 사용했습니다.':''}${row.nextOpeningSource==='saved'?`\n다음 달에는 별도로 저장된 시작 잔액 ${signed(row.nextOpening)}이 적용됩니다. 위 정산 잔액과의 차이 ${signed(row.openingAdjustment)}는 별도 확인 대상입니다.`:''}\n${row.provisional?'진행 중인 달의 잠정 안내입니다. 이후 수업·수납에 따라 달라질 수 있습니다.':'현재 저장된 기록 기준이며 과거 안내서와 다를 수 있습니다.'}\n조회 기준: ${new Date(data.asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}`;}
- return {onwardExplanation,carryExplanation,comparisonMessage,monthName,terms,known,money,signed,shift,subject,status,validate,groups,narrative,message};
+ function message(data,row){
+  if(row.plan)return [data.studentName+' 학생 · '+row.month+' 수강료 안내'+(row.provisional?' (예상)':''),planMessage(row),
+   '조회 기준 '+new Date(data.asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})].join('\n\n');
+  const n=narrative(row);return `${data.studentName} 학생 · ${row.month} 수업·정산 안내\n${n.title}\n${n.text}\n\n${terms.credit}\n${terms.due}\n\n${groups(row).map(g=>`${g.name} ${g.count}건: ${g.pending?'확인 필요':money(g.amount)}`).join('\n')}\n\n전월 잔액 ${signed(row.opening)} + 수업료 ${money(row.charges)} − 순수납액 ${row.paid<0?'−':''}${money(row.paid)} = 잔액 ${signed(row.closing)}${row.openingSource==='saved'?'\n전월 잔액은 저장된 시작 잔액을 사용했습니다.':''}${row.paidSource==='saved'?'\n순수납액은 인트라넷에서 저장한 조정 금액을 사용했습니다.':''}${row.nextOpeningSource==='saved'?`\n다음 달에는 별도로 저장된 시작 잔액 ${signed(row.nextOpening)}이 적용됩니다. 위 정산 잔액과의 차이 ${signed(row.openingAdjustment)}는 별도 확인 대상입니다.`:''}\n${row.provisional?'진행 중인 달의 잠정 안내입니다. 이후 수업·수납에 따라 달라질 수 있습니다.':'현재 저장된 기록 기준이며 과거 안내서와 다를 수 있습니다.'}\n조회 기준: ${new Date(data.asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}`;}
+ return {parseAmount,projectMonths,explanation,changeText,planLines,onwardExplanation,carryExplanation,comparisonMessage,monthName,terms,known,money,signed,shift,subject,status,validate,groups,narrative,message};
 });

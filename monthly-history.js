@@ -3,7 +3,7 @@
  const C=FeeMonthlyHistoryCore,$=id=>document.getElementById(id),esc=escapeHtml;
  const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3v4m14-4v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2m2 10 3 3 6-6"/></svg>';
  const host=document.createElement('section');host.id='monthlyHistory';host.hidden=true;host.setAttribute('aria-label','월별 수강료 히스토리');$('productHeader').after(host);
- host.innerHTML=`<div class="mh-toolbar"><div><h1>월별 수강료 히스토리</h1><p>수업 달력을 보며, 다음 달로 이어지는 금액을 함께 확인해요.</p></div><div class="mh-actions"><button type="button" id="mhParent">학부모용 보기</button><button type="button" id="mhImage">이미지 저장</button><button type="button" id="mhPdf">PDF 저장</button><button type="button" id="mhCopy">설명 복사</button><label class="mh-detail-toggle"><input type="checkbox" id="mhIncludeDetails"> 상세 근거 포함</label></div></div><div class="mh-query"><label>학생 찾기<input id="mhSearch" type="search" placeholder="학생 이름 검색" autocomplete="off"></label><label>학생 선택<select id="mhStudent"><option value="">학교·학년을 확인해 선택하세요</option></select></label><div class="mh-month-nav"><input type="hidden" id="mhMonth"><div id="historyMonthPicker"></div></div><button type="button" id="mhReload">새로고침</button></div><p id="mhStatus" role="status" aria-live="polite"></p><div id="mhBody"></div><section id="mhPreview" hidden aria-label="학부모 안내 미리보기"><div class="mh-preview-heading"><h2>학부모용 안내 미리보기</h2><button type="button" id="mhClosePreview">닫기</button></div><div class="mh-range-tools"><input type="hidden" id="mhRange"><fieldset class="mh-range-field"><legend>안내 기간</legend><div id="mhRangeCards" class="mh-range-cards"></div></fieldset><div class="mh-range-output"><div id="mhRangeSummary" class="mh-range-summary" role="status" aria-live="polite">${icon}<div><strong id="mhRangeSummaryTitle"></strong><span id="mhRangeSummaryHint"></span></div></div><div class="mh-range-actions" aria-describedby="mhRangeSummaryTitle"><button type="button" id="mhRangeImage">이미지 저장</button><button type="button" id="mhRangePdf">PDF 저장</button><button type="button" id="mhRangeCopy">설명 복사</button></div></div><p id="mhRangeCopyStatus" role="status" aria-live="polite"></p></div><p>아래 문서만 출력됩니다. 실제 학생·월과 금액을 확인해 주세요.</p><div id="mhPages"></div></section>`;
+ host.innerHTML=`<div class="mh-toolbar"><div><h1>월별 수강료 히스토리</h1><p>진행한 수업과 남은 수업을 합쳐 처음 안내한 금액과 비교하고, 다음 달에 더하거나 뺄 금액을 확인하세요.</p></div><div class="mh-actions"><button type="button" id="mhParent">학부모용 보기</button><button type="button" id="mhImage">이미지 저장</button><button type="button" id="mhPdf">PDF 저장</button><button type="button" id="mhCopy">설명 복사</button><label class="mh-detail-toggle"><input type="checkbox" id="mhIncludeDetails"> 상세 근거 포함</label></div></div><div class="mh-query"><label>학생 찾기<input id="mhSearch" type="search" placeholder="학생 이름 검색" autocomplete="off"></label><label>학생 선택<select id="mhStudent"><option value="">학교·학년을 확인해 선택하세요</option></select></label><div class="mh-month-nav"><input type="hidden" id="mhMonth"><div id="historyMonthPicker"></div></div><button type="button" id="mhReload">새로고침</button></div><p id="mhStatus" role="status" aria-live="polite"></p><div id="mhBody"></div><section id="mhPreview" hidden aria-label="학부모 안내 미리보기"><div class="mh-preview-heading"><h2>학부모용 안내 미리보기</h2><button type="button" id="mhClosePreview">닫기</button></div><div class="mh-range-tools"><input type="hidden" id="mhRange"><fieldset class="mh-range-field"><legend>안내 기간</legend><div id="mhRangeCards" class="mh-range-cards"></div></fieldset><div class="mh-range-output"><div id="mhRangeSummary" class="mh-range-summary" role="status" aria-live="polite">${icon}<div><strong id="mhRangeSummaryTitle"></strong><span id="mhRangeSummaryHint"></span></div></div><div class="mh-range-actions" aria-describedby="mhRangeSummaryTitle"><button type="button" id="mhRangeImage">이미지 저장</button><button type="button" id="mhRangePdf">PDF 저장</button><button type="button" id="mhRangeCopy">설명 복사</button></div></div><p id="mhRangeCopyStatus" role="status" aria-live="polite"></p></div><p>아래 문서만 출력됩니다. 실제 학생·월과 금액을 확인해 주세요.</p><div id="mhPages"></div></section>`;
  let active=false,data=null,selectedMonth='',selectedGroup='',selectedDay='',epoch=0,busy=false,outputBusy=false,identity='',registrySignature='',renderKey='';
  const cache=new Map(),pending=new Map();
  const context=()=>`${staffAuthEpoch}|${$('mhStudent').value}|${$('mhMonth').value}`;
@@ -11,11 +11,17 @@
   hint:value=>value?`${FeeMonthPicker.format(C.shift(value,-2))} – ${FeeMonthPicker.format(value)} · 최근 3개월`:'선택한 달까지 최근 3개월을 조회합니다.',
   write:value=>{$('mhMonth').value=value;$('mhMonth').dispatchEvent(new Event('change',{bubbles:true}));}
  });
- const row=()=>data?.months.find(r=>r.month===selectedMonth);
+ let projections=[],edits={},revision=0,scope='';
+ const row=()=>projections.find(r=>r.month===selectedMonth);
+ function setSnapshot(snapshot){
+  const nextScope=JSON.stringify([context(),snapshot.fingerprint]);
+  if(scope!==nextScope){edits={};revision++;}
+  scope=nextScope;data=snapshot;
+ }
  const buttons=()=>['mhParent','mhImage','mhPdf','mhCopy'].map($);
  function sync(){if(!active)return;document.body.classList.add('monthly-history-active');document.querySelectorAll('#productHeader [data-purpose]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.purpose==='monthly-history')));const sig=registryState+'|'+studentRegistry.map(s=>s.id).join('|');if(sig!==registrySignature){registrySignature=sig;options();}}
  function options(){const previous=$('mhStudent').value,q=$('mhSearch').value.trim();$('mhStudent').replaceChildren(new Option(registryState==='loading'?'학생 명부 확인 중':registryState==='error'?'명부 조회 실패 · 다시 열어 주세요':'학교·학년을 확인해 선택하세요',''));for(const s of studentRegistry.filter(s=>!q||s.name.includes(q)))$('mhStudent').add(new Option(`${s.name} · ${s.school||'학교 미등록'} ${s.grade||''}`,s.id));if([...$('mhStudent').options].some(o=>o.value===previous))$('mhStudent').value=previous;else if(previous)invalidate();}
- function invalidate(){$('mhIncludeDetails').disabled=false;epoch++;busy=false;$('mhReload').disabled=false;host.removeAttribute('aria-busy');data=null;selectedGroup='';selectedDay='';$('mhBody').replaceChildren();$('mhPreview').hidden=true;$('mhPages').replaceChildren();buttons().forEach(b=>b.disabled=true);}
+ function invalidate(){$('mhIncludeDetails').disabled=false;epoch++;busy=false;$('mhReload').disabled=false;host.removeAttribute('aria-busy');data=null;projections=[];selectedGroup='';selectedDay='';$('mhBody').replaceChildren();$('mhPreview').hidden=true;$('mhPages').replaceChildren();buttons().forEach(b=>b.disabled=true);}
  async function open(){active=true;host.hidden=false;sync();if(!identity){const s=matchedStudent();if(s){$('mhStudent').value=s.id;$('mhSearch').value='';} $('mhMonth').value=monthPicker.clamp(`${$('targetYear').value}-${String($('targetMonth').value).padStart(2,'0')}`);identity='initialized';}await load();}
  function close(){monthPicker.close();active=false;host.hidden=true;epoch++;document.body.classList.remove('monthly-history-active');$('mhPreview').hidden=true;}
  async function load(force=false){
@@ -29,12 +35,11 @@
    if(!force&&cached&&Date.now()-cached.at<60000)result=cached.data;
    else{if(!pending.has(key))pending.set(key,getSupabaseClient().rpc('feecalc_monthly_history',{p_student_id:id,p_month:m}).finally(()=>pending.delete(key)));const response=await pending.get(key);if(response.error)throw Error(response.error.message);result=C.validate(response.data,id,m);if(token===epoch&&key===context()){cache.set(key,{at:Date.now(),data:result});while(cache.size>8)cache.delete(cache.keys().next().value);}}
    if(token!==epoch||key!==context()||!active)return;
-   data=result;selectedMonth=m;renderKey=key;render();
+   setSnapshot(result);selectedMonth=m;renderKey=key;render();
   }catch(e){if(token===epoch){$('mhStatus').textContent=(e.message||'조회하지 못했습니다.')+' 새로고침으로 다시 시도해 주세요.';}}
   finally{if(token===epoch){busy=false;$('mhReload').disabled=false;host.removeAttribute('aria-busy');}}
  }
  function amount(v){return `<span class="mh-${v>0?'positive':v<0?'negative':'neutral'}">${esc(C.signed(v))}</span>`;}
- function equation(r){return `<dl class="mh-equation"><div><dt>${C.monthName(C.shift(r.month,-1))} → ${C.monthName(r.month)} 시작 잔액</dt><dd>${amount(r.opening)}</dd></div><div><dt>${C.monthName(r.month)} 수업료</dt><dd>${amount(r.charges)}</dd></div><div><dt>납부·환불 반영${r.paidSource==='saved'?' · 저장된 조정액':''}</dt><dd>${amount(r.paid===null?null:-r.paid)}</dd></div><div class="mh-result"><dt>${C.monthName(r.month)} 말 정산 잔액</dt><dd>${amount(r.closing)}</dd></div></dl><p class="mh-formula">${C.terms.credit}<br>${C.terms.due}</p>`;}
  function notes(r){return `${r.openingSource==='saved'?'<p>전월 금액은 인트라넷에 저장된 시작 잔액입니다. 이 화면만으로 이전 발생 사유를 확정하지 않습니다.</p>':''}${r.paidSource==='saved'?'<p>순수납액은 저장된 조정 금액입니다. 아래 개별 납부 내역의 합계와 다를 수 있습니다.</p>':''}${r.nextOpeningSource==='saved'?`<p>다음 달에는 별도로 저장된 시작 잔액 <strong>${C.signed(r.nextOpening)}</strong>이 적용됩니다. 위 잔액과의 차이 <strong>${C.signed(r.openingAdjustment)}</strong>는 별도 조정입니다.</p>`:''}<p>${r.provisional?'진행 중인 달의 잠정 안내예요. 이후 수업·수납에 따라 금액이 달라질 수 있습니다.':'현재 저장된 수업·수납 기준입니다. 과거에 전달한 안내서와 다를 수 있습니다.'}</p>`;}
  function printedLessons(lessons,groupRepeated){
   const entries=new Map();
@@ -56,21 +61,132 @@
   return html+'<div class="mh-outside"></div>'.repeat((7-(offset+count)%7)%7)+'</div>';
  }
  const color=s=>/수학/.test(s)?'math':/국어/.test(s)?'korean':/영어/.test(s)?'english':/과학|물리|화학|생명/.test(s)?'science':'other';
- function render(){
-  const r=row(),n=C.narrative(r),groups=C.groups(r);$('mhStatus').textContent=`${data.studentName} · ${r.month} · 조회 기준 ${new Date(data.asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}`;
-  $('mhIncludeDetails').disabled=!!selectedRange();
-  const empty=n.tone==='empty';buttons().forEach(b=>b.disabled=!!r.blockers.length||r.closing===null||empty||outputBusy);
-  $('mhBody').innerHTML=`<nav class="mh-flow" aria-label="월별 정산 흐름">${data.months.map(m=>`<button type="button" data-month="${m.month}" aria-pressed="${m.month===r.month}"><span>${Number(m.month.slice(5))}월${m.month===r.month?' · 선택':''}${m.provisional?' · 잠정':''}</span><strong>${m.closing===null?'확인 필요':C.signed(m.closing)}</strong><small>${m.closing===null?'근거 확인':m.nextOpeningSource==='saved'&&m.openingAdjustment!==0?'다음 달 별도 조정':m.closing>0?`초과금 · ${C.monthName(C.shift(m.month,1))}에 추가`:m.closing<0?`이월금 · ${C.monthName(C.shift(m.month,1))}에서 차감`:'정산 차액 없음'}</small></button>`).join('')}</nav><p class="mh-selected-context"><strong>지금 보는 내역 · ${r.month.slice(0,4)}년 ${Number(r.month.slice(5))}월</strong><span>월을 선택하면 그달의 수업료와 다음 달로 넘어가는 금액을 볼 수 있어요.</span></p><div class="mh-layout"><section class="mh-calendar-section"><div class="mh-calendar-title"><h2>${Number(r.month.slice(5))}월 수업 달력</h2><span>${r.lessons.length}건 · 예정 포함</span></div>${empty?'<p class="mh-empty">등록된 수업·납부 내역이 없습니다. 조회 월과 원본 기록을 확인해 주세요.</p>':''}${calendar(r)}<div id="mhLessonDetail" class="mh-lesson-detail" aria-live="polite">수업을 누르면 시간과 금액을 볼 수 있어요.</div></section><aside class="mh-story" aria-label="정산 이유"><div class="mh-story-title">${icon}<h2>${esc(n.title)}</h2></div><p>${esc(n.text)}</p>${equation(r)}<h3>수업료는 이렇게 구성돼요</h3><p class="mh-hint">과목을 누르면 해당 수업이 달력에 표시돼요.</p><div class="mh-subjects">${groups.map(g=>`<button type="button" data-subject="${esc(g.name)}" aria-pressed="${selectedGroup===g.name}"><span><strong>${esc(g.name)}</strong><small>${g.count}건 · ${g.minutes}분</small></span><b>${g.pending?'확인 필요':C.money(g.amount)}</b></button>`).join('')||'<p>등록된 수업이 없습니다.</p>'}</div><div class="mh-notes">${notes(r)}</div></aside></div><details class="mh-ledger"><summary>납부·환불과 정산 근거 보기</summary><h3>납부·환불 내역</h3>${receiptsTable(r)}<p>수업료에 이미 반영된 할인은 다시 차감하지 않습니다. 이전 안내본과 연결되지 않은 차액의 발생 이유는 추측하지 않습니다.</p></details>`;
-  host.querySelectorAll('[data-month]').forEach(b=>b.onclick=()=>{selectedMonth=b.dataset.month;selectedGroup='';selectedDay='';$('mhPreview').hidden=true;render();});
-  host.querySelectorAll('[data-subject]').forEach(b=>b.onclick=()=>{selectedGroup=selectedGroup===b.dataset.subject?'':b.dataset.subject;render();});
+ function field(r,key,label,hint,placeholder){
+  const id='mh-'+key,raw=edits[r.month]?.[key]||'',money=key!=='reason';
+  return `<div class="mh-input"><label for="${id}">${label}</label>
+   <div class="mh-entry"><input id="${id}" type="text" autocomplete="off" data-estimate="${key}"
+    ${money?'inputmode="decimal" maxlength="22"':'maxlength="100"'} placeholder="${esc(placeholder)}"
+    value="${esc(raw)}" aria-describedby="${id}-hint ${id}-error">${money?'<span>원</span>':''}</div>
+   <small id="${id}-hint">${esc(hint)}</small><small id="${id}-error" class="mh-input-error" hidden></small></div>`;
+ }
+ function editor(r){
+  const p=r.plan,s=r.source;
+  const paid=p.hasPaid&&C.known(s.paid)?C.signed(s.paid).replace(/^\+/,''):'기록 없음';
+  const hint=(p.hasPaid?(s.paidSource==='saved'?'저장된 조정액 ':'수납 기록 ')+paid:'수납 기록 없음')+' · 전월 말에 미리 낸 이번 달 수강료도 포함하세요.';
+  const future=p.scheduledCount?'등록된 예정 '+p.scheduledCount+'건 · '+C.money(p.scheduledFee):'등록된 예정 수업 없음';
+  const placeholder=v=>C.known(v)?C.money(v).slice(0,-1):'확인 필요';
+  return `<section class="mh-editor" aria-labelledby="mhEditorTitle">
+   <div class="mh-editor-heading"><h2 id="mhEditorTitle">${C.monthName(r.month)} 안내 금액 비교</h2><button id="mhReset" type="button">입력 초기화</button></div>
+   <div class="mh-inputs">
+    ${field(r,'quote','처음 안내한 금액','전월 정산을 포함한 총액입니다. 비교에만 사용합니다.','선택 입력')}
+    ${field(r,'payment','이미 낸 금액',hint,p.hasPaid?paid.replace('원',''):'납부액 확인')}
+    ${field(r,'remaining','남은 수업료',future+' · 입력한 총액으로 교체합니다.',p.scheduledCount||!s.provisional?placeholder(p.scheduledFee):'예정 금액 확인')}
+    ${field(r,'reason','변경 내용','학부모 안내에 그대로 표시됩니다.','예) 수학 1회 추가, 영어 1회 휴강')}
+   </div>
+   <p class="mh-draft-note">납부액은 환불을 뺀 총액으로 입력하세요. 입력한 값은 이번 안내에만 쓰이며 원본은 그대로 유지됩니다.</p>
+  </section>`;
+ }
+ function statusLine(r){
+  const p=r.plan,items=[];
+  if(r.provisional)items.push('수업 일정이나 납부 내역에 따라 예상 금액이 달라질 수 있어요.');
+  if(r.nextOpeningSource==='saved'&&C.known(r.nextOpening))items.push(C.onwardExplanation(r));
+  if(p.overrideSchedule)items.push('남은 수업료는 변경된 총액으로 계산했어요.');
+  return items.map(text=>`<p>${esc(text)}</p>`).join('');
+ }
+ function statement(r,paper=false){
+  const p=r.plan,n=C.explanation(r),tag=paper?'h3':'h2';
+  const charge=r.closing>0?'positive':r.closing<0?'negative':'neutral';
+  const comparison=C.known(p.quote)&&C.known(p.delta)?`<p class="mh-difference">정산 금액은 처음 안내한 <b>${C.money(p.quote)}</b>${p.delta===0?'과 같아요.':`보다 <strong class="mh-${p.delta>0?'positive':'negative'}">${C.money(p.delta)} ${p.delta>0?'늘었어요':'줄었어요'}.</strong>`}</p>`:'';
+  const lines=C.planLines(r).map(([label,v],i)=>{
+   const total=i===3||i===5;
+   const shown=i===3&&v>=0&&C.known(v)?C.money(v):amount(v);
+   return `<div class="${total?'mh-sum':''}"><dt>${esc(label)}</dt><dd>${shown}</dd></div>`;
+  });
+  return `<div class="mh-conclusion"><${tag} class="mh-${charge}">${esc(n.title)}</${tag}>
+    <p>${esc(n.text)}</p>
+    ${comparison}${p.reason?`<p class="mh-reason">${esc(p.reason)}</p>`:''}</div>
+    <dl class="mh-breakdown">${lines.join('')}</dl><div class="mh-basis">${statusLine(r)}</div>`;
+ }
+ function flow(r){
+  return projections.map(m=>{
+   const v=m.closing,next=C.monthName(C.shift(m.month,1));
+   const label=!m.plan.hasActivity&&!m.blockers.length?'내역 없음':v===null?'입력 확인':m.nextOpeningSource==='saved'?'다음 달 별도 조정':v>0?`초과금 · ${next}에 추가`:v<0?`이월금 · ${next}에서 차감`:'정산 차액 없음';
+   return `<button type="button" data-month="${m.month}" aria-pressed="${m.month===r.month}"><span>${C.monthName(m.month)}${m.month===r.month?' · 선택':''}${m.provisional?' · 예상':''}</span><strong>${v===null?'확인 필요':!m.plan.hasActivity?'—':amount(v)}</strong><small>${label}</small></button>`;
+  }).join('');
+ }
+ function detail(r){
+  const groups=C.groups(r),overridden=r.plan.overrideSchedule;
+  return `<section class="mh-calendar-section"><div class="mh-calendar-title"><h2>${C.monthName(r.month)} 수업 달력</h2><span>${overridden?'진행 내역만 표시':r.plan.scheduledCount?`전체 ${r.lessons.length}건 중 예정 ${r.plan.scheduledCount}건`:`등록 내역 ${r.lessons.length}건`}</span></div>${calendar(r)}<div id="mhLessonDetail" class="mh-lesson-detail" aria-live="polite">수업을 누르면 시간과 금액을 볼 수 있어요.</div></section>
+   <aside class="mh-subject-panel"><h3>${overridden?'진행 수업료':'과목별 수업료'}</h3><p class="mh-hint">과목을 선택하면 달력에서 해당 수업을 확인할 수 있습니다.</p><div class="mh-subjects">${groups.map(g=>`<button type="button" data-subject="${esc(g.name)}" aria-pressed="${selectedGroup===g.name}"><span><strong>${esc(g.name)}</strong><small>${g.count}건 · ${g.minutes}분</small></span><b>${g.pending?'확인 필요':C.money(g.amount)}</b></button>`).join('')||'<p>등록된 수업이 없습니다.</p>'}</div>
+   ${overridden?`<p class="mh-future">남은 수업료 · 직접 입력 <b>${C.money(r.plan.future)}</b></p>`:''}</aside>`;
+ }
+ const unavailable=r=>!r||!r.plan.hasActivity||!!r.blockers.length||r.closing===null;
+ function refreshEstimate(typing=false){
+  const previous=row();
+  if(typing)projections=C.projectMonths(data,edits);
+  const r=row(),p=r.plan;
+  buttons().forEach(b=>b.disabled=unavailable(r)||outputBusy);
+  $('mhReset').disabled=!Object.values(edits[r.month]||{}).some(Boolean);
+  $('mhBody').querySelectorAll('[data-estimate]').forEach(input=>{
+   const message=p.errors[input.dataset.estimate]||'';
+   input.setAttribute('aria-invalid',String(!!message));
+   $(input.id+'-error').textContent=message;
+   $(input.id+'-error').hidden=!message;
+  });
+  $('mhFlow').innerHTML=flow(r);
+  $('mhStatement').innerHTML=statement(r);
+  host.querySelectorAll('[data-month]').forEach(b=>b.onclick=()=>{selectedMonth=b.dataset.month;selectedGroup='';selectedDay='';hidePreview();render();});
+  // Keep the selected lesson and calendar in place while the amount changes.
+  if(typing&&previous.plan.overrideSchedule===p.overrideSchedule){
+   const future=$('mhActivity').querySelector('.mh-future b');
+   if(future)future.textContent=C.money(p.future);
+   return;
+  }
+  if(typing){selectedGroup='';selectedDay='';}
+  $('mhActivity').innerHTML=detail(r);
+  $('mhSource').innerHTML=`<h3>조회한 수납 기록</h3>${receiptsTable(r.source)}<p>원본 기준 · 시작 잔액 ${C.signed(r.source.opening)} · 수업료 ${C.money(r.source.charges)} · 납부·환불 반영 ${amount(C.known(r.source.paid)?-r.source.paid:null)} · 잔액 ${C.signed(r.source.closing)}</p>${notes(r.source)}`;
+  host.querySelectorAll('[data-subject]').forEach(b=>b.onclick=()=>{selectedGroup=selectedGroup===b.dataset.subject?'':b.dataset.subject;refreshEstimate();});
   host.querySelectorAll('[data-lesson]').forEach(b=>b.onclick=()=>{const l=r.lessons.find(l=>l.id===b.dataset.lesson);selectedDay=l.date;$('mhLessonDetail').innerHTML=`<strong>${esc(l.date+' · '+l.className)}</strong><span>${esc(l.teacher||'강사 미기재')} · ${esc(l.start||'시각 미기재')}${l.end?'–'+esc(l.end):''} · ${esc(C.status(l))}</span><b>${C.money(l.amount)}</b>${l.discountParts?.length?'<span>할인이 반영된 수업료입니다.</span>':''}`;});
  }
- function receiptsTable(r){return `<table class="mh-table"><thead><tr><th>납부일</th><th>내용</th><th>정산 반영</th></tr></thead><tbody>${r.receipts.map(p=>`<tr><td>${esc(p.date||'날짜 확인')}</td><td>${esc(p.label)}${p.blocked?' · 확인 필요':''}</td><td>${amount(p.amount)}</td></tr>`).join('')||'<tr><td colspan="3">연결된 납부·환불 내역이 없습니다.</td></tr>'}</tbody></table><p class="mh-hint">납부는 잔액에서 차감(−), 환불은 더하기(+)로 표시합니다.</p>`;}
- function printHeader(r,subtitle){return `<header class="mh-paper-header"><img src="assets/brand/sedu-warm.svg" alt="에스에듀"><div><span>에스에듀 반포관</span><h2>${esc(data.studentName)} · ${r.month}</h2><p>${subtitle}${r.provisional?' · 잠정 안내':''}</p></div></header>`;}
+ function hidePreview(){
+  $('mhPreview').hidden=true;
+  $('mhPages').replaceChildren();
+  $('mhIncludeDetails').disabled=false;
+  $('mhRange').value='';
+ }
+ function render(){
+  projections=C.projectMonths(data,edits);
+  const r=row();
+  $('mhStatus').textContent=`${data.studentName} · ${r.month} · 조회 기준 ${new Date(data.asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}`;
+  $('mhIncludeDetails').disabled=!!selectedRange();
+  $('mhBody').innerHTML=`<nav class="mh-flow" id="mhFlow" aria-label="월별 정산 흐름"></nav>
+   <p class="mh-selected-context"><strong>${esc(data.studentName)} · ${FeeMonthPicker.format(r.month)}</strong><span>월을 선택하면 해당 월의 내역이 열립니다.</span></p>
+   <div class="mh-estimate">${editor(r)}<section class="mh-story" id="mhStatement" aria-label="예상 정산 결과" aria-live="polite" aria-atomic="true"></section></div>
+   <div id="mhActivity" class="mh-layout"></div>
+   <details class="mh-ledger"><summary>원본 납부·환불과 정산 근거 보기</summary><div id="mhSource"></div></details>`;
+  $('mhReset').onclick=()=>{delete edits[r.month];revision++;hidePreview();render();$('mh-quote').focus();};
+  host.querySelectorAll('[data-estimate]').forEach(input=>{
+   input.oninput=()=>{
+    (edits[r.month]??={})[input.dataset.estimate]=input.value;
+    revision++;hidePreview();refreshEstimate(true);
+   };
+   if(input.dataset.estimate!=='reason')input.onblur=()=>{
+    const value=C.parseAmount(input.value);
+    if(C.known(value)){
+     input.value=C.money(value).slice(0,-1);
+     (edits[r.month]??={})[input.dataset.estimate]=input.value;
+    }
+   };
+  });
+  refreshEstimate();
+ }
+
+ function receiptsTable(r){return `${r.plan?.payment!=null?'<p>아래는 조회 당시 기록입니다. 이번 안내에는 직접 확인한 납부액 '+C.money(r.paid)+'을 적용했습니다.</p>':''}<table class="mh-table"><thead><tr><th>납부일</th><th>내용</th><th>정산 반영</th></tr></thead><tbody>${r.receipts.map(p=>`<tr><td>${esc(p.date||'날짜 확인')}</td><td>${esc(p.label)}${p.blocked?' · 확인 필요':''}</td><td>${amount(p.amount)}</td></tr>`).join('')||'<tr><td colspan="3">연결된 납부·환불 내역이 없습니다.</td></tr>'}</tbody></table><p class="mh-hint">납부는 잔액에서 차감(−), 환불은 더하기(+)로 표시합니다.</p>`;}
+ function printHeader(r,subtitle){return `<header class="mh-paper-header"><img src="assets/brand/sedu-warm.svg" alt="에스에듀"><div><span>에스에듀 반포관</span><h2>${esc(data.studentName)} · ${r.month}</h2><p>${subtitle}${r.provisional?' · 예상 금액':''}</p></div></header>`;}
  function selectedRange(){
   if($('mhPreview').hidden||!$('mhRange').value)return null;
   const [start,end]=$('mhRange').value.split('_');
-  return data.months.filter(r=>r.month>=start&&r.month<=end);
+  return projections.filter(r=>r.month>=start&&r.month<=end);
  }
  const periodName=count=>['','한 달','두 달','세 달'][count];
  const periodLabel=months=>{
@@ -94,9 +210,9 @@
  }
  function rangeOptions(){
   $('mhRange').value='';
-  const choices=[[row()],...data.months.slice(0,-1).map((_,i)=>data.months.slice(i,i+2)),data.months];
+  const choices=[[row()],...projections.slice(0,-1).map((_,i)=>projections.slice(i,i+2)),projections];
   $('mhRangeCards').replaceChildren(...choices.map((months,index)=>{
-   const first=months[0].month,last=months.at(-1).month,value=index?first+'_'+last:'',blocked=months.filter(r=>r.closing===null||r.blockers.length);
+   const first=months[0].month,last=months.at(-1).month,value=index?first+'_'+last:'',blocked=months.filter(unavailable);
    const label=document.createElement('label');label.className='mh-range-card';
    const input=document.createElement('input');input.type='radio';input.name='history-notice-range';input.className='mh-range-input';input.value=value;input.checked=!index;input.dataset.blocked=String(!!blocked.length);
    const year=first.slice(0,4)===last.slice(0,4)?first.slice(0,4)+'년':first.slice(0,4)+'년 → '+last.slice(0,4)+'년';
@@ -123,7 +239,7 @@
  }
  function monthCalendar(r){
   const year=r.month.slice(0,4);
-  return `<section class="mh-parent-calendar"><h3>${year}년 ${C.monthName(r.month)} 수업 달력</h3>${calendar(r,true,true)}</section>`;
+  return `<section class="mh-parent-calendar"><h3>${year}년 ${C.monthName(r.month)} 수업 달력</h3>${r.plan.overrideSchedule?'<p>남은 수업은 총액으로 반영해 달력에서 제외했습니다.</p>':''}${calendar(r,true,true)}</section>`;
  }
  function comparison(months,footer,includeCalendars){
   const start=months[0],last=months.at(-1);
@@ -131,24 +247,24 @@
   const line=(label,format)=>`<tr><th scope="row">${label}</th>${months.map(r=>`<td>${format(r)}</td>`).join('')}</tr>`;
   return `<article class="mh-paper mh-comparison${includeCalendars?' mh-scroll-paper':''}">${printHeader({month:start.month+' ~ '+last.month,provisional:months.some(r=>r.provisional)},months.length===3?'세 달 수강료 정산 안내':'두 달 수강료 정산 안내')}
    <table><thead><tr><th scope="col">정산 내역</th>${months.map(r=>`<th scope="col">${C.monthName(r.month)}${r.provisional?' · 잠정':''}</th>`).join('')}</tr></thead><tbody>
-   ${line('시작 잔액',r=>amount(r.opening))}${line('수업료',r=>amount(r.charges))}
+   ${months.some(r=>C.known(r.plan.quote))?line('처음 안내',r=>C.known(r.plan.quote)?C.money(r.plan.quote):'—'):''}
+   ${line('진행 수업료',r=>amount(r.plan.done))}${line('남은 수업료',r=>amount(r.plan.future))}
+   ${line('시작 잔액',r=>amount(r.opening))}${line('정산 금액',r=>amount(r.plan.total))}
+   ${months.some(r=>C.known(r.plan.quote))?line('안내 대비',r=>C.known(r.plan.delta)?amount(r.plan.delta):'—'):''}
    ${line('납부·환불 반영',r=>amount(-r.paid))}${line('월말 잔액',r=>amount(r.closing))}
-   </tbody></table>${links}<p><strong>${C.onwardExplanation(last)}</strong></p>
+   </tbody></table>${months.map(r=>r.plan.reason||r.plan.changed?`<p class="mh-change-note">${C.monthName(r.month)} · ${r.plan.changed?'입력한 예상 내역 반영 ':''}${esc(r.plan.reason)}</p>`:'').join('')}${links}<p><strong>${C.onwardExplanation(last)}</strong></p>
    <p class="mh-formula">납부액은 빼고 환불액은 더해 계산해요.<br>${C.terms.credit}<br>${C.terms.due}</p>${includeCalendars?months.map(monthCalendar).join(''):''}${footer}</article>`;
  }
  function lessonRows(r){
   return r.lessons.map(l=>`<tr><td>${esc(l.date.slice(5))}</td><td>${esc(C.subject(l))} · ${esc(l.teacher)}<small>${esc(l.start||'')}${l.end?'–'+esc(l.end):''} · ${esc(C.status(l))}</small></td><td>${C.money(l.amount)}${l.discountParts?.length?'<small>할인 반영</small>':''}</td></tr>`);
  }
- function pages(paginate=false){const r=row(),n=C.narrative(r),footer=`<footer>현재 저장된 기록 기준 · ${esc(new Date(data.asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}))}</footer>`;
+ function pages(paginate=false){const r=row(),footer=`<footer>수업·납부 내역 조회 · ${esc(new Date(data.asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}))}</footer>`;
   const months=selectedRange();
   if(months)return comparison(months,footer,!paginate);
-  const previous=data.months.find(m=>m.month===C.shift(r.month,-1));
-  const incoming=previous?carryDiagram(previous.month,previous.closing,r.opening,r.openingSource,previous.provisional):'';
-  const outgoing=carryDiagram(r.month,r.closing,r.nextOpening,r.nextOpeningSource,r.provisional);
-  const summary=`<div class="mh-paper-summary"><h3>${esc(n.title)}</h3>${incoming}<p>${esc(n.text)}</p>${equation(r)}${outgoing}<p class="mh-paper-groups">${C.groups(r).map(g=>esc(g.name)+' '+g.count+'건 · '+C.money(g.amount)).join(' / ')}</p></div>`;
+  const summary=`<div class="mh-paper-summary">${statement(r,true)}<p class="mh-paper-groups">${r.plan.overrideSchedule&&r.lessons.length?'진행 내역 · ':''}${C.groups(r).map(g=>esc(g.name)+' '+g.count+'건 · '+C.money(g.amount)).join(' / ')}</p></div>`;
   if(!paginate){
-   const details=$('mhIncludeDetails').checked?`<h3>수업료 상세 근거</h3><table class="mh-table"><thead><tr><th>날짜</th><th>수업</th><th>적용 수업료</th></tr></thead><tbody>${lessonRows(r).join('')}</tbody></table><h3>납부·환불 상세 근거</h3>${receiptsTable(r)}`:'';
-   return `<article class="mh-paper mh-scroll-paper">${printHeader(r,'수업·정산 안내')}${summary}${monthCalendar(r)}${details}<div class="mh-notes">${notes(r)}</div>${footer}</article>`;
+   const details=$('mhIncludeDetails').checked?`<h3>수업료 상세 근거</h3><table class="mh-table"><thead><tr><th>날짜</th><th>수업</th><th>적용 수업료</th></tr></thead><tbody>${lessonRows(r).join('')}</tbody></table><h3>납부·환불 기록</h3>${receiptsTable(r)}`:'';
+   return `<article class="mh-paper mh-scroll-paper">${printHeader(r,'수업·정산 안내')}${summary}${monthCalendar(r)}${details}${footer}</article>`;
   }
   // Dense calendars are split at week boundaries, never shrink the text to fit.
   const cal=document.createElement('div');cal.innerHTML=calendar(r,true);const cells=[...cal.querySelector('.mh-calendar').children],weeks=[];for(let i=0;i<cells.length;i+=7)weeks.push(cells.slice(i,i+7));
@@ -156,7 +272,8 @@
    // Continue a dense week without dropping any lesson or reducing the font size.
    for(let start=0;start<total;start+=4){const slice=week.map(cell=>{const copy=cell.cloneNode(true);[...copy.querySelectorAll('.mh-event')].forEach((event,i)=>{if(i<start||i>=start+4)event.remove();});if(start&&copy.querySelector('.mh-date'))copy.querySelector('.mh-date').textContent+=' · 계속';return copy;});const w=Math.min(4,total-start);if(chunk.length&&(weight+w>8||start)){chunks.push(chunk);chunk=[];weight=0;}chunk.push(...slice);weight+=w;}
   }if(chunk.length)chunks.push(chunk);
-  const result=chunks.map((cells,i)=>`<article class="mh-paper">${printHeader(r,i?'수업 달력 · 계속':'수업·정산 안내')} ${i?'':summary}<div class="mh-weekdays">${['일','월','화','수','목','금','토'].map(d=>`<span>${d}</span>`).join('')}</div><div class="mh-calendar">${cells.map(c=>c.outerHTML).join('')}</div>${i?'':`<div class="mh-notes">${notes(r)}</div>`}${footer}</article>`);
+  const result=chunks.map((cells,i)=>`<article class="mh-paper">${printHeader(r,(r.plan.overrideSchedule?'진행한 수업 달력':'수업 달력')+(i?' · 계속':''))} <div class="mh-weekdays">${['일','월','화','수','목','금','토'].map(d=>`<span>${d}</span>`).join('')}</div><div class="mh-calendar">${cells.map(c=>c.outerHTML).join('')}</div>${footer}</article>`);
+  result.unshift(`<article class="mh-paper">${printHeader(r,'수업·정산 안내')}${summary}${footer}</article>`);
   if(!$('mhIncludeDetails').checked)return result.map((html,i)=>html.replace('</footer>',` · ${i+1}/${result.length}</footer>`)).join('');
   const rows=lessonRows(r);
   for(let i=0;i<rows.length;i+=16)result.push(`<article class="mh-paper">${printHeader(r,'수업료 상세 근거')}<table class="mh-table"><thead><tr><th>날짜</th><th>수업</th><th>적용 수업료</th></tr></thead><tbody>${rows.slice(i,i+16).join('')}</tbody></table>${footer}</article>`);
@@ -166,20 +283,21 @@
  function preview(scroll=true){if(!row()||buttons()[0].disabled)return;$('mhRangeCopyStatus').textContent='';if($('mhPreview').hidden)rangeOptions();$('mhPreview').hidden=false;rangeSummary();$('mhPages').innerHTML=pages();if(scroll)$('mhPreview').scrollIntoView({behavior:'instant',block:'start'});}
  function outputStatus(message){$('mhStatus').textContent=message;if(!$('mhPreview').hidden)$('mhRangeCopyStatus').textContent=message;}
  async function exportPages(kind){
-  if(outputBusy||!row()||buttons()[0].disabled)return;const token=epoch,key=renderKey,fingerprint=data.fingerprint,selected=selectedMonth,range=$('mhPreview').hidden?'':$('mhRange').value,details=$('mhIncludeDetails').checked;
+  if(outputBusy||!row()||buttons()[0].disabled)return;const editVersion=revision,token=epoch,key=renderKey,fingerprint=data.fingerprint,selected=selectedMonth,range=$('mhPreview').hidden?'':$('mhRange').value,details=$('mhIncludeDetails').checked;
   outputBusy=true;syncRangeControls();buttons().forEach(b=>b.disabled=true);outputStatus('최신 자료를 확인하고 안내 문서를 만들고 있어요…');
   let exportHost;
-  const guard=()=>{if(token!==epoch||!active||key!==context()||selected!==selectedMonth||range!==($('mhPreview').hidden?'':$('mhRange').value)||details!==$('mhIncludeDetails').checked||!isServerConfigured())throw Error('학생·월 또는 로그인 상태가 바뀌었습니다. 다시 출력해 주세요.');};
+  const guard=()=>{if(editVersion!==revision||token!==epoch||!active||key!==context()||selected!==selectedMonth||range!==($('mhPreview').hidden?'':$('mhRange').value)||details!==$('mhIncludeDetails').checked||!isServerConfigured())throw Error('입력 내용이나 학생·월, 로그인 상태가 바뀌었습니다. 다시 출력해 주세요.');};
   try{
    const response=await getSupabaseClient().rpc('feecalc_monthly_history',{p_student_id:data.studentId,p_month:data.month});guard();if(response.error)throw Error(response.error.message);C.validate(response.data,data.studentId,data.month);
    if(response.data.fingerprint!==fingerprint){
     // The validated verification response already contains the full latest history.
     // Keep the selected month, but discard previews built from the old source.
-    data=response.data;cache.set(key,{at:Date.now(),data});selectedGroup='';selectedDay='';
+    setSnapshot(response.data);cache.set(key,{at:Date.now(),data});selectedGroup='';selectedDay='';
     $('mhPreview').hidden=true;$('mhPages').replaceChildren();render();
-    throw Error('원본 내역이 변경되어 다시 불러왔습니다. 금액을 확인한 뒤 출력해 주세요.');
+    throw Error('원본 내역이 변경되어 다시 불러왔습니다. 임시 입력은 초기화했습니다. 금액을 확인한 뒤 출력해 주세요.');
    }
    data=response.data;
+   await waitForFeeImageLibrary();guard();
    exportHost=document.createElement('div');exportHost.className='mh-export';exportHost.innerHTML=pages(kind==='pdf');document.body.append(exportHost);await document.fonts.ready;
    const images=await Promise.all([...exportHost.querySelectorAll('img')].map(async img=>{await img.decode();const blob=await(await fetch(img.src)).blob();return await new Promise(resolve=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.readAsDataURL(blob);});}));
    [...exportHost.querySelectorAll('img')].forEach((img,i)=>img.src=images[i]);
@@ -189,8 +307,8 @@
     const canvas=canvases[0];const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));guard();if(!blob)throw Error('이미지 생성에 실패했습니다.');download(blob,name+'.png');
    }
    outputStatus('안내 파일을 저장했습니다. 학부모님께 전달하기 전에 내용을 확인해 주세요.');
-  }catch(e){outputStatus(e.message||'출력에 실패했습니다. 다시 시도해 주세요.');}
-  finally{exportHost?.remove();outputBusy=false;syncRangeControls();if(data&&active){const status=$('mhStatus').textContent;render();$('mhStatus').textContent=status;}}
+  }catch(e){if(token===epoch&&active)outputStatus(e.message||'출력에 실패했습니다. 다시 시도해 주세요.');}
+  finally{exportHost?.remove();outputBusy=false;syncRangeControls();if(data&&active)buttons().forEach(b=>b.disabled=unavailable(row()));}
  }
  function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
  $('mhSearch').oninput=options;$('mhStudent').onchange=()=>load();$('mhMonth').onchange=()=>load();$('mhReload').onclick=()=>load(true);
@@ -210,7 +328,7 @@
  }
  $('mhCopy').onclick=copyExplanation;
  $('mhRangeCopy').onclick=copyExplanation;
- document.addEventListener('feecalc-auth-change',()=>{invalidate();cache.clear();pending.clear();identity='';registrySignature='';$('mhSearch').value='';$('mhStudent').replaceChildren(new Option('학생 선택',''));$('mhStatus').textContent='로그인 상태가 바뀌었습니다. 학생을 다시 선택해 주세요.';});
+ document.addEventListener('feecalc-auth-change',()=>{invalidate();scope='';edits={};cache.clear();pending.clear();identity='';registrySignature='';$('mhSearch').value='';$('mhStudent').replaceChildren(new Option('학생 선택',''));$('mhStatus').textContent='로그인 상태가 바뀌었습니다. 학생을 다시 선택해 주세요.';});
  const nav=document.createElement('button');nav.type='button';nav.dataset.purpose='monthly-history';nav.innerHTML=icon+'월별 수강료 히스토리';nav.onclick=()=>FeeCalendar.navigate('monthly-history');$('productHeader').querySelector('[data-purpose="history"]').after(nav);
  window.FeeMonthlyHistory={open,close,sync,get active(){return active;}};buttons().forEach(b=>b.disabled=true);
 })();

@@ -8,8 +8,14 @@ function makeData(id='one',month='2026-10'){
 (async()=>{
  const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+(req.url==='/'?'/index.html':req.url.split('?')[0]));if(!file.startsWith(root+'/'))return res.writeHead(403).end();try{res.setHeader('Content-Type',file.endsWith('.svg')?'image/svg+xml':file.endsWith('.css')?'text/css':/\.m?js$/.test(file)?'text/javascript':'text/html');res.end(fs.readFileSync(file));}catch{res.writeHead(404).end();}}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'ko-KR',acceptDownloads:true}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await context.addInitScript(()=>{let text='';Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{text=value;},readText:async()=>text}});});
  await context.route(/https:\/\/.*(cloudfunctions\.net|supabase\.co|run\.app|firestore\.googleapis\.com)\//,r=>r.abort());
- await context.route('**/auth-client.mjs*',r=>r.fulfill({contentType:'text/javascript',body:`export async function initializeAuth(onState){window.historyCalls=0;window.historyWrites=[];window.makeHistory=${makeData.toString()};const gateway={rpc:async(rpc,p)=>{if(rpc==='feecalc_students')return{data:[{id:'one',name:'가상학생',school:'검증중',grade:'2'},{id:'two',name:'두번째학생',school:'검증고',grade:'1'}]};if(rpc==='feecalc_monthly_history'){window.historyCalls++;if(window.historyDelay)await new Promise(resolve=>window.releaseHistory=resolve);if(window.historyFail)return{error:{message:'가상 연결 오류'}};const data=makeHistory(p.p_student_id,p.p_month);for(const row of data.months){if(window.historyPending&&row.month===p.p_month||row.month===window.historyPendingMonth){row.closing=null;row.nextOpening=null;row.blockers=['단가 확인 필요'];}}if(window.historyDense){for(const row of data.months){row.lessons=Array.from({length:20},(_,i)=>({...row.lessons[0],id:'dense-'+i,date:row.month+'-28',kind:i===0?'absence':i===1?'makeup':'regular',scheduled:true,amount:i===0?0:50000}));row.charges=950000;row.closing=row.opening+row.charges-row.paid;row.nextOpening=row.closing;}data.fingerprint+='dense';}if(window.historyChanged)data.fingerprint+='changed';return{data};}if(rpc.includes('save')||rpc.includes('update'))window.historyWrites.push(rpc);return{data:rpc==='feecalc_get_app_settings'?{}:[]};}};queueMicrotask(()=>onState({state:'ready',actor:{uid:'qa',name:'검증'},user:{uid:'qa'},gateway}));window.testAuthState=onState;return{gateway};}` }));
+ await context.route('**/auth-client.mjs*',r=>r.fulfill({contentType:'text/javascript',body:`export async function initializeAuth(onState){window.historyCalls=0;window.historyWrites=[];window.makeHistory=${makeData.toString()};const gateway={rpc:async(rpc,p)=>{if(rpc==='feecalc_students')return{data:[{id:'one',name:'가상학생',school:'검증중',grade:'2'},{id:'two',name:'두번째학생',school:'검증고',grade:'1'}]};if(rpc==='feecalc_monthly_history'){window.historyCalls++;if(window.historyDelay)await new Promise(resolve=>window.releaseHistory=resolve);if(window.historyFail)return{error:{message:'가상 연결 오류'}};const data=makeHistory(p.p_student_id,p.p_month);for(const row of data.months){if(window.historyPending&&row.month===p.p_month||row.month===window.historyPendingMonth){row.closing=null;row.nextOpening=null;row.blockers=['단가 확인 필요'];}}if(window.historyDense){for(const row of data.months){row.lessons=Array.from({length:20},(_,i)=>({...row.lessons[0],id:'dense-'+i,date:row.month+'-28',kind:i===0?'absence':i===1?'makeup':'regular',scheduled:true,amount:i===0?0:50000}));row.charges=950000;row.closing=row.opening+row.charges-row.paid;row.nextOpening=row.closing;}data.fingerprint+='dense';}if(window.historyMissing){
+ const m=data.months.at(-1);
+ m.lessons=m.lessons.filter(l=>!l.scheduled);
+ Object.assign(m,{opening:781250.5,openingSource:'saved',charges:350000,paid:0,receipts:[],closing:1131250.5,nextOpening:1131250.5});
+ data.fingerprint+='missing';
+}if(window.historyChanged)data.fingerprint+='changed';return{data};}if(rpc.includes('save')||rpc.includes('update'))window.historyWrites.push(rpc);return{data:rpc==='feecalc_get_app_settings'?{}:[]};}};queueMicrotask(()=>onState({state:'ready',actor:{uid:'qa',name:'검증'},user:{uid:'qa'},gateway}));window.testAuthState=onState;return{gateway};}` }));
  const periodChecks=[];const check=async(name,fn)=>{await fn();periodChecks.push(name);console.log('PASS',name);};
  const pick=value=>page.locator('.mh-range-card').filter({has:page.locator('input[value="'+value+'"]')}).click();
  try{
@@ -17,10 +23,94 @@ function makeData(id='one',month='2026-10'){
  await page.evaluate(()=>{document.getElementById('targetYear').value='2026';document.getElementById('targetMonth').value='10';});
  await page.getByRole('button',{name:'월별 수강료 히스토리',exact:true}).click();await page.locator('#mhStudent').selectOption('one');await page.waitForFunction(()=>document.querySelectorAll('.mh-event').length>0);
  assert.match(await page.locator('#mhBody').innerText(),/100,000원/);assert.equal(await page.locator('#mhBody [data-lesson]').count(),10);assert.equal(await page.locator('#workspaceGrid').isVisible(),false);assert.equal(await page.evaluate(()=>historyCalls),1);
+ await check('a changed request, net prepayment and replacement remaining fee match across views and exports',async()=>{
+  const field=key=>page.locator('#mh-'+key),story=page.locator('#mhStatement');
+  const fill=async(key,text)=>{await field(key).fill(text);await field(key).press('Tab');};
+  assert.match(await story.innerText(),/350,000원/);
+  await fill('quote','500,000');
+  assert.match(await story.innerText(),/50,000원 늘었어요/);
+  await fill('payment','600000');
+  assert.match(await story.innerText(),/50,000원 차감/);
+  await fill('remaining','175000');await fill('reason','수학 보강 1회 추가');
+  assert.equal(await field('payment').inputValue(),'600,000');
+  const checkSummary=async el=>{
+   const text=await el.innerText();
+   for(const re of [/25,000원 차감/,/500,000원/,/75,000원 늘었어요/,/수학 보강 1회 추가/,/350,000원/,/175,000원/,/575,000원/,/600,000원/])assert.match(text,re);
+   assert.doesNotMatch(text,/NaN|undefined|450,000원/);
+  };
+  await checkSummary(story);
+  assert.equal(await page.locator('#mhBody [data-lesson]').count(),7);
+  assert.equal(await page.evaluate(()=>historyCalls),1);
+  await page.evaluate(()=>scrollTo(0,0));
+  await page.screenshot({path:path.join(proof,'estimate-work.png')});
+  await page.locator('#mhParent').click();
+  await checkSummary(page.locator('#mhPages .mh-paper-summary'));
+  await page.locator('#mhPages .mh-paper').screenshot({path:path.join(proof,'estimate-parent.png')});
+  await page.locator('#mhRangeCopy').click();
+  const copied=await page.evaluate(()=>navigator.clipboard.readText());
+  assert.match(copied,/25,000원 차감/);assert.match(copied,/75,000원 늘어/);assert.match(copied,/575,000원/);
+  await pick('2026-09_2026-10');
+  assert.match(await page.locator('#mhPages .mh-comparison').innerText(),/−25,000원/);
+  await pick('');
+  for(const width of [390,320]){
+   await page.setViewportSize({width,height:844});
+   await page.locator('#mhPages').scrollIntoViewIfNeeded();
+   await page.evaluate(()=>document.querySelector('#mhPages').scrollIntoView({block:'start'}));
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   await page.screenshot({path:path.join(proof,'estimate-parent-'+width+'.png')});
+   await page.locator('.mh-estimate').screenshot({path:path.join(proof,'estimate-work-'+width+'.png')});
+  }
+  await page.setViewportSize({width:1440,height:1000});
+  const image=page.waitForEvent('download');
+  await page.locator('#mhRangeImage').click();await(await image).saveAs(path.join(proof,'estimate.png'));
+  await page.waitForFunction(()=>!document.getElementById('mhRangeImage').disabled);
+  const pdf=page.waitForEvent('download');
+  await page.locator('#mhRangePdf').click();await(await pdf).saveAs(path.join(proof,'estimate.pdf'));
+  await page.waitForFunction(()=>!document.getElementById('mhRangePdf').disabled);
+  await fill('payment','-1');
+  assert.equal(await page.locator('#mhPreview').isVisible(),false);
+  assert.equal(await field('payment').getAttribute('aria-invalid'),'true');
+  for(const id of ['mhCopy','mhParent','mhPdf','mhImage'])assert.ok(await page.locator('#'+id).isDisabled());
+  await fill('payment','575000');
+  assert.match(await story.innerText(),/정산 차액 0원/);
+  await page.locator('[data-month="2026-09"]').click();assert.equal(await field('payment').inputValue(),'');
+  await page.locator('[data-month="2026-10"]').click();assert.match(await story.innerText(),/정산 차액 0원/);
+  await fill('reason','<b>시간표 변경</b>');
+  assert.equal(await page.locator('.mh-reason b').count(),0);
+  await page.locator('#mhReset').click();assert.equal(await field('payment').inputValue(),'');
+  assert.match(await story.innerText(),/100,000원 추가/);
+  assert.equal(await page.locator('#mhBody [data-lesson]').count(),10);
+ });
+ await check('missing net payment and remaining tuition require confirmation, scoped to the selected student',async()=>{
+  await page.evaluate(()=>window.historyMissing=true);
+  await page.locator('#mhReload').click();
+  await page.waitForSelector('#mh-payment[aria-invalid="true"]');
+  assert.ok(await page.locator('#mhParent').isDisabled());
+  assert.match(await page.locator('#mh-remaining-error').innerText(),/예정 수업/);
+  assert.doesNotMatch(await page.locator('#mhStatement').innerText(),/1,131,250|0원 추가/);
+  await page.locator('#mh-payment').fill('1200000');
+  assert.ok(await page.locator('#mhCopy').isDisabled());
+  await page.locator('#mh-remaining').fill('0');
+  assert.match(await page.locator('#mhStatement').innerText(),/68,749.5원 차감/);
+  assert.ok(await page.locator('#mhParent').isEnabled());
+  await page.locator('#mh-remaining').fill('100000');
+  assert.match(await page.locator('#mhStatement').innerText(),/31,250.5원 추가/);
+  await page.evaluate(()=>window.historyMissing=false);
+  await page.locator('#mhStudent').selectOption('two');
+  await page.waitForFunction(()=>document.querySelector('.mh-selected-context')?.textContent.includes('두번째학생'));
+  assert.equal(await page.locator('#mh-payment').inputValue(),'');
+  assert.equal(await page.locator('#mh-remaining').inputValue(),'');
+  await page.locator('#mhStudent').selectOption('one');
+  await page.locator('#mhReload').click();
+  await page.waitForSelector('#mh-payment[aria-invalid="false"]');
+  assert.equal(await page.locator('#mh-payment').inputValue(),'');
+ });
+ const callsBeforeMonth=await page.evaluate(()=>historyCalls);
+ if(process.env.ESTIMATE_ONLY){assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>historyWrites),[]);return;}
  await page.locator('[data-subject="수학"]').click();assert.equal(await page.locator('.mh-dim').count(),5);await page.locator('[data-subject="수학"]').click();
  await page.locator('[data-lesson="2026-10-7"]').click();assert.match(await page.locator('#mhLessonDetail').innerText(),/당일취소/);
  await page.screenshot({path:path.join(proof,'desktop.png'),fullPage:true});
- await page.locator('[data-month="2026-09"]').click();assert.match(await page.locator('.mh-story h2').innerText(),/50,000원/);assert.equal(await page.evaluate(()=>historyCalls),1);assert.match(await page.locator('.mh-selected-context').innerText(),/2026년 9월/);assert.match(await page.locator('[data-month="2026-09"]').innerText(),/선택/);
+ await page.locator('[data-month="2026-09"]').click();assert.match(await page.locator('.mh-story h2').innerText(),/50,000원/);assert.equal(await page.evaluate(()=>historyCalls),callsBeforeMonth);assert.match(await page.locator('.mh-selected-context').innerText(),/2026년 9월/);assert.match(await page.locator('[data-month="2026-09"]').innerText(),/선택/);
  await page.locator('#mhParent').click();assert.equal(await page.locator('.mh-paper').count(),1);
  await check('period cards expose all four choices with one checked and native keyboard selection',async()=>{
   assert.equal(await page.locator('#mhRange').isVisible(),false);

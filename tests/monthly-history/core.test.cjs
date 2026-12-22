@@ -15,3 +15,72 @@ test('comparison explains credits, zero balances and a separately saved opening'
  assert.match(C.carryExplanation(first,{...second,openingSource:'saved',opening:0}),/별도로 입력한 시작 잔액 0원.*차이는 \+3,125원/);
  assert.match(C.carryExplanation({...first,closing:0},{...second,opening:0}),/10월은 0원으로 시작/);
 });
+
+function estimateFixture(patch={}){
+ return row({month:'2026-12',opening:50000,charges:500000,paid:450000,closing:100000,provisional:true,
+  lessons:[{id:'done',amount:350000},{id:'future',scheduled:true,amount:150000}],...patch});
+}
+function estimate(edit={},patch={}){
+ return C.projectMonths({months:[estimateFixture(patch)]},{'2026-12':edit})[0];
+}
+test('initial request, new cost and cash received stay independent, including prior-month prepayment',()=>{
+ const source=estimateFixture({receipts:[{date:'2026-11-27',amount:-450000}]}),original=structuredClone(source);
+ const r=C.projectMonths({months:[source]},{'2026-12':{quote:'500,000',payment:'600,000',remaining:'175,000',reason:'수학 시간 변경'}})[0];
+ assert.deepEqual(source,original);
+ assert.deepEqual([r.plan.done,r.plan.future,r.charges,r.plan.total,r.plan.delta,r.closing],[350000,175000,525000,575000,75000,-25000]);
+ assert.match(C.explanation(r).title,/1월 수강료에서 25,000원 차감 예상/);
+ assert.match(C.message(data(),r),/500,000원.*75,000원.*575,000원/);
+ assert.match(C.message(data(),r),/수학 시간 변경/);
+ assert.equal(r.lessons.length,1);
+ assert.equal(estimate({quote:'500000'}).closing,100000);
+ assert.equal(estimate({quote:'0',payment:'550000'}).closing,0);
+ assert.equal(estimate({remaining:'0'}).closing,-50000);
+ assert.equal(estimate({remaining:'150000'}).closing,100000);
+ assert.equal(estimate({remaining:'150000'}).lessons.length,2);
+ assert.equal(estimate({remaining:'0'}).lessons.length,1);
+ assert.equal(estimate({payment:'0'}).closing,550000);
+});
+test('unreported payments and schedules do not turn into a demand for the whole subtotal',()=>{
+ const unlinked={paid:0,closing:550000,receipts:[]};
+ assert.equal(estimate({},unlinked).closing,null);
+ assert.equal(estimate({payment:'0'},unlinked).closing,550000);
+ assert.equal(estimate({},{...unlinked,paidSource:'saved'}).closing,550000);
+ const noPlans={lessons:[{amount:500000}]};
+ const missing=estimate({quote:'400000'},noPlans);
+ assert.equal(missing.closing,null);
+ assert.equal(missing.plan.total,null);
+ assert.equal(missing.plan.delta,null);
+ assert.equal(missing.plan.future,null);
+ assert.match(C.explanation(missing).text,/예정 수업/);
+ assert.equal(estimate({},{...unlinked,provisional:false}).closing,null);
+ assert.equal(estimate({remaining:'0'},noPlans).closing,100000);
+ assert.equal(estimate({remaining:'0',payment:'1'},{blockers:['단가 확인 필요'],closing:null}).closing,null);
+ assert.equal(estimate({payment:'1'},{receipts:[{blocked:'미확인',amount:null}]}).closing,null);
+ assert.equal(estimate({remaining:'10000'},{lessons:[{amount:null}]}).closing,null);
+});
+test('manual projections keep cents, reject invalid amounts, account for net refunds and avoid double deductions',()=>{
+ assert.equal(estimate({payment:'500,000.25',remaining:'0.5'}).closing,-99999.75);
+ for(const field of ['quote','payment','remaining'])for(const invalid of ['1,0','-1','0.001','1e9','NaN','9999999999999','100원','3 4']){
+  const r=estimate({[field]:invalid});assert.equal(r.closing,null);assert.ok(r.plan.errors[field]);
+ }
+ const refunded=estimate({},{paid:-1000,closing:551000});
+ assert.equal(refunded.closing,551000);
+ assert.match(C.explanation(refunded).text,/환불액이 1,000원/);
+ const leftover=estimate({quote:'50000',payment:'0'},{opening:-575000,closing:-525000});
+ assert.equal(leftover.closing,-75000);
+ assert.match(C.explanation(leftover).text,/이월금.*75,000원이 남아요/);
+ assert.match(C.changeText(leftover),/125,000원 줄어 75,000원이 남아요/);
+ assert.equal(estimate({quote:'600000'},{opening:-100000,closing:-50000}).plan.delta,-200000);
+});
+test('estimates flow only over linked automatic openings and never overwrite saved starts',()=>{
+ const jan=estimateFixture({month:'2027-01',opening:100000,closing:150000});
+ const project=(first,second)=>C.projectMonths({months:[first,second]},{'2026-12':{payment:'600000'}});
+ const [dec,next]=project(estimateFixture(),jan);
+ assert.equal(dec.closing,-50000);assert.equal(next.opening,-50000);assert.equal(next.closing,0);
+ const [adjusted,saved]=project(estimateFixture({nextOpeningSource:'saved',nextOpening:80000}),{...jan,opening:80000,openingSource:'saved'});
+ assert.equal(saved.opening,80000);assert.equal(adjusted.openingAdjustment,130000);
+ assert.doesNotMatch(C.explanation(adjusted).title,/1월 수강료에서/);
+ assert.match(C.onwardExplanation(adjusted),/시작 잔액 \+80,000원.*차이는 \+130,000원/);
+ assert.equal(estimate({},{nextOpeningSource:'saved',nextOpening:null}).closing,null);
+ assert.equal(project(estimateFixture(),{...jan,opening:5000})[1].opening,5000);
+});
