@@ -10,18 +10,51 @@ function makeData(id='one',month='2026-10'){
  const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'ko-KR',acceptDownloads:true}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await context.addInitScript(()=>{let text='';Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{text=value;},readText:async()=>text}});});
  await context.route(/https:\/\/.*(cloudfunctions\.net|supabase\.co|run\.app|firestore\.googleapis\.com)\//,r=>r.abort());
- await context.route('**/auth-client.mjs*',r=>r.fulfill({contentType:'text/javascript',body:`export async function initializeAuth(onState){window.historyCalls=0;window.historyWrites=[];window.makeHistory=${makeData.toString()};const gateway={rpc:async(rpc,p)=>{if(rpc==='feecalc_students')return{data:[{id:'one',name:'가상학생',school:'검증중',grade:'2'},{id:'two',name:'두번째학생',school:'검증고',grade:'1'}]};if(rpc==='feecalc_monthly_history'){window.historyCalls++;if(window.historyDelay)await new Promise(resolve=>window.releaseHistory=resolve);if(window.historyFail)return{error:{message:'가상 연결 오류'}};const data=makeHistory(p.p_student_id,p.p_month);for(const row of data.months){if(window.historyPending&&row.month===p.p_month||row.month===window.historyPendingMonth){row.closing=null;row.nextOpening=null;row.blockers=['단가 확인 필요'];}}if(window.historyDense){for(const row of data.months){row.lessons=Array.from({length:20},(_,i)=>({...row.lessons[0],id:'dense-'+i,date:row.month+'-28',kind:i===0?'absence':i===1?'makeup':'regular',scheduled:true,amount:i===0?0:50000}));row.charges=950000;row.closing=row.opening+row.charges-row.paid;row.nextOpening=row.closing;}data.fingerprint+='dense';}if(window.historyMissing){
+ await context.route('**/auth-client.mjs*',r=>r.fulfill({contentType:'text/javascript',body:`export async function initializeAuth(onState){window.historyCalls=0;window.historyWrites=[];window.makeHistory=${makeData.toString()};const gateway={rpc:async(rpc,p)=>{if(rpc==='feecalc_students')return{data:[{id:'one',name:'가상학생',school:'검증중',grade:'2'},{id:'two',name:'두번째학생',school:'검증고',grade:'1'},{id:'third',name:'동명이인',school:'여름고',grade:'1'},{id:'fourth',name:'동명이인',school:'겨울고',grade:'2'}]};if(rpc==='feecalc_monthly_history'){window.historyCalls++;if(window.historyDelay)await new Promise(resolve=>window.releaseHistory=resolve);if(window.historyFail)return{error:{message:'가상 연결 오류'}};const data=makeHistory(p.p_student_id,p.p_month);for(const row of data.months){if(window.historyPending&&row.month===p.p_month||row.month===window.historyPendingMonth){row.closing=null;row.nextOpening=null;row.blockers=['단가 확인 필요'];}}if(window.historyDense){for(const row of data.months){row.lessons=Array.from({length:20},(_,i)=>({...row.lessons[0],id:'dense-'+i,date:row.month+'-28',kind:i===0?'absence':i===1?'makeup':'regular',scheduled:true,amount:i===0?0:50000}));row.charges=950000;row.closing=row.opening+row.charges-row.paid;row.nextOpening=row.closing;}data.fingerprint+='dense';}if(window.historyMissing){
  const m=data.months.at(-1);
  m.lessons=m.lessons.filter(l=>!l.scheduled);
  Object.assign(m,{opening:781250.5,openingSource:'saved',charges:350000,paid:0,receipts:[],closing:1131250.5,nextOpening:1131250.5});
  data.fingerprint+='missing';
+}if(window.manyLessons){
+ data.asOf='2026-12-22T08:00:00Z';
+ for(const [n,m] of data.months.entries()){
+  const names=['수학','국어','영어','과학','물리','사회','지리'];
+  m.lessons=Array.from({length:n===2?69:91},(_,i)=>{
+   const absent=i%8===1,subject=names[(i%12)<6?i%2:1+i%6];
+   return {...m.lessons[0],id:'sample-'+i,date:m.month+'-'+String(1+i%(n===2?21:30)).padStart(2,'0'),className:subject+'-개별정규',teacher:'예시강사',amount:absent?0:75000+12500*(i%4),minutes:absent?0:90,start:'17:00',end:'18:30',kind:absent?'absence':'regular',scheduled:false};
+  });
+  m.charges=m.lessons.reduce((v,l)=>v+l.amount,0);
+  m.opening=n?data.months[n-1].closing:0;
+  m.paid=n===2?0:m.charges-125000;
+  m.receipts=n===2?[]:[{...m.receipts[0],amount:-m.paid}];
+  m.nextOpening=m.closing=m.opening+m.charges-m.paid;
+ }
+ data.fingerprint+='large';
 }if(window.historyChanged)data.fingerprint+='changed';return{data};}if(rpc.includes('save')||rpc.includes('update'))window.historyWrites.push(rpc);return{data:rpc==='feecalc_get_app_settings'?{}:[]};}};queueMicrotask(()=>onState({state:'ready',actor:{uid:'qa',name:'검증'},user:{uid:'qa'},gateway}));window.testAuthState=onState;return{gateway};}` }));
  const periodChecks=[];const check=async(name,fn)=>{await fn();periodChecks.push(name);console.log('PASS',name);};
  const pick=value=>page.locator('.mh-range-card').filter({has:page.locator('input[value="'+value+'"]')}).click();
  try{
  await page.goto(process.env.HISTORY_TEST_URL||'http://127.0.0.1:'+server.address().port+'/',{waitUntil:'networkidle'});await page.waitForFunction(()=>registryState==='ready');
  await page.evaluate(()=>{document.getElementById('targetYear').value='2026';document.getElementById('targetMonth').value='10';});
- await page.getByRole('button',{name:'월별 수강료 히스토리',exact:true}).click();await page.locator('#mhStudent').selectOption('one');await page.waitForFunction(()=>document.querySelectorAll('.mh-event').length>0);
+ await page.getByRole('button',{name:'월별 수강료 히스토리',exact:true}).click();
+ const lookup=page.getByRole('combobox',{name:'학생 찾기'});
+ const find=async name=>{await lookup.fill(name);await lookup.press('Enter');await page.waitForFunction(n=>document.querySelector('.mh-selected-context')?.textContent.includes(n),name);};
+ await check('one-field lookup respects Korean composition, ambiguous names, school results and exact selection',async()=>{
+  await lookup.fill('동명이인');await page.waitForTimeout(320);
+  assert.equal(await page.locator('#mhSuggestions [role=option]').count(),2);
+  assert.match(await page.locator('#mhSuggestions').innerText(),/겨울고 · 2학년/);
+  assert.equal(await page.evaluate(()=>historyCalls),0);
+  await lookup.press('ArrowDown');await lookup.press('ArrowDown');
+  assert.match(await page.locator('#mhSuggestions [aria-selected=true]').innerText(),/겨울고/);
+  await page.screenshot({path:path.join(proof,'matches.png')});
+  await lookup.press('Escape');assert.ok(await page.locator('#mhSuggestions').isHidden());
+  await lookup.fill('검증중');assert.equal(await page.locator('#mhSuggestions [role=option]').count(),1);
+  await lookup.fill('없는학생');assert.match(await page.locator('#mhStatus').innerText(),/일치하는 학생이 없/);
+  await lookup.dispatchEvent('compositionstart');await lookup.fill('가상학생');await page.waitForTimeout(320);
+  assert.equal(await page.evaluate(()=>historyCalls),0);
+  await lookup.dispatchEvent('compositionend');await page.waitForSelector('#mhBody [data-lesson]');
+  assert.match(await page.locator('#mhMatch').innerText(),/검증중/);
+ });
  assert.match(await page.locator('#mhBody').innerText(),/100,000원/);assert.equal(await page.locator('#mhBody [data-lesson]').count(),10);assert.equal(await page.locator('#workspaceGrid').isVisible(),false);assert.equal(await page.evaluate(()=>historyCalls),1);
  await check('a changed request, net prepayment and replacement remaining fee match across views and exports',async()=>{
   const field=key=>page.locator('#mh-'+key),story=page.locator('#mhStatement');
@@ -81,29 +114,76 @@ function makeData(id='one',month='2026-10'){
   assert.match(await story.innerText(),/100,000원 추가/);
   assert.equal(await page.locator('#mhBody [data-lesson]').count(),10);
  });
- await check('missing net payment and remaining tuition require confirmation, scoped to the selected student',async()=>{
+ await check('unpaid totals are ready without manual zeros, overrides stay scoped to the selected student',async()=>{
   await page.evaluate(()=>window.historyMissing=true);
   await page.locator('#mhReload').click();
-  await page.waitForSelector('#mh-payment[aria-invalid="true"]');
-  assert.ok(await page.locator('#mhParent').isDisabled());
-  assert.match(await page.locator('#mh-remaining-error').innerText(),/예정 수업/);
-  assert.doesNotMatch(await page.locator('#mhStatement').innerText(),/1,131,250|0원 추가/);
+  await page.waitForSelector('#mh-payment[aria-invalid="false"]');
+  assert.ok(await page.locator('#mhParent').isEnabled());
+  assert.match(await page.locator('#mhStatement').innerText(),/1,131,250.5원/);
+  assert.doesNotMatch(await page.locator('#mhStatement').innerText(),/확인 필요|11월 수강료에/);
   await page.locator('#mh-payment').fill('1200000');
-  assert.ok(await page.locator('#mhCopy').isDisabled());
+  assert.ok(await page.locator('#mhCopy').isEnabled());
   await page.locator('#mh-remaining').fill('0');
   assert.match(await page.locator('#mhStatement').innerText(),/68,749.5원 차감/);
   assert.ok(await page.locator('#mhParent').isEnabled());
   await page.locator('#mh-remaining').fill('100000');
   assert.match(await page.locator('#mhStatement').innerText(),/31,250.5원 추가/);
   await page.evaluate(()=>window.historyMissing=false);
-  await page.locator('#mhStudent').selectOption('two');
+  await lookup.fill('두번');
+  assert.equal(await page.locator('#mhBody').innerText(),'');
+  assert.ok(await page.locator('#mhPdf').isDisabled());
+  await page.getByRole('option',{name:/두번째학생/}).click();
   await page.waitForFunction(()=>document.querySelector('.mh-selected-context')?.textContent.includes('두번째학생'));
   assert.equal(await page.locator('#mh-payment').inputValue(),'');
   assert.equal(await page.locator('#mh-remaining').inputValue(),'');
-  await page.locator('#mhStudent').selectOption('one');
+  await find('가상학생');
   await page.locator('#mhReload').click();
   await page.waitForSelector('#mh-payment[aria-invalid="false"]');
   assert.equal(await page.locator('#mh-payment').inputValue(),'');
+ });
+ await check('69 and 91 records have a compact overview, readable notice and optional complete calendar',async()=>{
+  const month=async(value,many)=>{
+   await page.evaluate(([v,d])=>{window.manyLessons=d;document.getElementById('mhMonth').value=v;},[value,many]);
+   await page.locator('#mhReload').click();await page.waitForSelector('#mhStatement');
+  };
+  await month('2026-12',true);
+  assert.equal(await page.locator('[data-lesson]').count(),69);
+  assert.equal(await page.locator('#mhIncludeCalendar').isChecked(),false);
+  assert.match(await page.locator('#mhFlow').innerText(),/미납/);
+  assert.doesNotMatch(await page.locator('#mhStatement').innerText(),/확인 필요|1월 수강료에/);
+  assert.ok(await page.locator('.mh-group-row').count()>=6);
+  assert.equal(await page.locator('#mhActivity .mh-zero-count').evaluateAll(rows=>rows.reduce((n,x)=>n+(parseInt(x.textContent)||0),0)),9);
+  assert.match(await page.locator('#mhStatement').innerText(),/5,912,500원/);
+  await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(proof,'many-work.png'),fullPage:true});
+  await page.locator('[data-subject="수학"]').click();await page.locator('[data-day]').first().click();
+  assert.match(await page.locator('.mh-daily').innerText(),/수학/);
+  assert.doesNotMatch(await page.locator('.mh-daily').innerText(),/국어/);
+  await page.locator('[data-subject="수학"]').click();
+  await page.locator('.mh-full summary').click();assert.equal(await page.locator('[data-lesson]:visible').count(),69);
+  await page.locator('.mh-full summary').click();await page.locator('#mhParent').click();
+  assert.equal(await page.locator('#mhPages .mh-parent-calendar').count(),0);
+  assert.equal(await page.locator('#mhPages .mh-group-row').count(),await page.locator('#mhActivity .mh-group-row').count());
+  await page.locator('#mhRangeCopy').click();const text=await page.evaluate(()=>navigator.clipboard.readText());
+  assert.match(text,/12월 현재 납부할 금액/);assert.match(text,/수납 기록이 없어/);
+  await page.locator('#mhPreviewCalendar').check();assert.equal(await page.locator('#mhPages .mh-event').count(),69);
+  await page.locator('#mhPreviewCalendar').uncheck();
+  for(const width of [320,390,768]){
+   await page.setViewportSize({width,height:844});
+   await page.locator('#mhPages .mh-paper').screenshot({path:path.join(proof,'many-paper-'+width+'.png')});
+   await page.locator('#mhActivity').screenshot({path:path.join(proof,'many-work-'+width+'.png')});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  await page.setViewportSize({width:1440,height:1000});
+  for(const [type,ext] of [['Image','png'],['Pdf','pdf']]){
+   const download=page.waitForEvent('download');await page.locator('#mhRange'+type).click();
+   await(await download).saveAs(path.join(proof,'many.'+ext));
+  }
+  await page.locator('[data-month="2026-11"]').click();assert.equal(await page.locator('[data-lesson]').count(),91);
+  await page.locator('#mhParent').click();
+  await page.locator('#mhPages .mh-paper').screenshot({path:path.join(proof,'many-paid.png')});
+  await pick('2026-11_2026-12');
+  assert.match(await page.locator('#mhPages').innerText(),/수납 기록이 없어/);
+  await month('2026-10',false);
  });
  const callsBeforeMonth=await page.evaluate(()=>historyCalls);
  if(process.env.ESTIMATE_ONLY){assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>historyWrites),[]);return;}
@@ -231,7 +311,9 @@ function makeData(id='one',month='2026-10'){
  await page.setViewportSize({width:1440,height:1000});
  const dl=page.waitForEvent('download');await page.locator('#mhPdf').click();const pdf=await dl;await pdf.saveAs(path.join(proof,'parent.pdf'));assert.ok(fs.statSync(path.join(proof,'parent.pdf')).size>10000);assert.match(await page.locator('#mhStatus').innerText(),/저장했습니다/);
  const imgdl=page.waitForEvent('download');await page.locator('#mhImage').click();await(await imgdl).saveAs(path.join(proof,'parent.png'));
- await page.evaluate(()=>historyDense=true);await page.locator('#mhReload').click();await page.waitForFunction(()=>document.querySelectorAll('#mhBody [data-lesson]').length===20);await page.locator('#mhIncludeDetails').uncheck();await page.locator('#mhParent').click();assert.equal(await page.locator('#mhPages .mh-event').count(),3);assert.match(await page.locator('#mhPages').innerText(),/수학 · 18회/);assert.equal(await page.locator('#mhPages .mh-paper').count(),1);assert.equal(await page.locator('#mhPages .mh-date').count(),31);assert.match(await page.locator('#mhPages').innerText(),/결석예고 · 0원 · 예정/);assert.match(await page.locator('#mhPages').innerText(),/보강 · 예정/);await page.locator('#mhPages .mh-paper').first().screenshot({path:path.join(proof,'dense-first.png')});const denseImage=page.waitForEvent('download');await page.locator('#mhImage').click();await(await denseImage).saveAs(path.join(proof,'dense.png'));const denseDownload=page.waitForEvent('download');await page.locator('#mhPdf').click();await(await denseDownload).saveAs(path.join(proof,'dense.pdf'));await page.locator('#mhClosePreview').click();await page.evaluate(()=>historyDense=false);await page.locator('#mhReload').click();await page.waitForFunction(()=>document.querySelectorAll('#mhBody [data-lesson]').length===10);
+ await page.evaluate(()=>historyDense=true);await page.locator('#mhReload').click();await page.waitForFunction(()=>document.querySelectorAll('#mhBody [data-lesson]').length===20);
+ assert.equal(await page.locator('#mhIncludeCalendar').isChecked(),false);
+ await page.locator('#mhIncludeCalendar').check();await page.locator('#mhIncludeDetails').uncheck();await page.locator('#mhParent').click();assert.equal(await page.locator('#mhPages .mh-event').count(),3);assert.match(await page.locator('#mhPages').innerText(),/수학 · 18회/);assert.equal(await page.locator('#mhPages .mh-paper').count(),1);assert.equal(await page.locator('#mhPages .mh-date').count(),31);assert.match(await page.locator('#mhPages').innerText(),/결석예고 · 0원 · 예정/);assert.match(await page.locator('#mhPages').innerText(),/보강 · 예정/);await page.locator('#mhPages .mh-paper').first().screenshot({path:path.join(proof,'dense-first.png')});const denseImage=page.waitForEvent('download');await page.locator('#mhImage').click();await(await denseImage).saveAs(path.join(proof,'dense.png'));const denseDownload=page.waitForEvent('download');await page.locator('#mhPdf').click();await(await denseDownload).saveAs(path.join(proof,'dense.pdf'));await page.locator('#mhClosePreview').click();await page.evaluate(()=>historyDense=false);await page.locator('#mhReload').click();await page.waitForFunction(()=>document.querySelectorAll('#mhBody [data-lesson]').length===10);
  await page.locator('[data-month="2026-09"]').click();await page.locator('#mhParent').click();
  const callsBeforeChange=await page.evaluate(()=>historyCalls);let changedDownloads=0;const countDownload=()=>changedDownloads++;page.on('download',countDownload);
  await page.evaluate(()=>historyChanged=true);await page.locator('#mhPdf').click();await page.waitForFunction(()=>document.getElementById('mhStatus').textContent.includes('원본 내역이 변경'));assert.match(await page.locator('#mhStatus').innerText(),/확인한 뒤 출력/);
@@ -239,8 +321,8 @@ function makeData(id='one',month='2026-10'){
  const retryDownload=page.waitForEvent('download');await page.locator('#mhPdf').click();await retryDownload;assert.equal(await page.evaluate(()=>historyCalls),callsBeforeChange+2,'retry still revalidates with the server');page.off('download',countDownload);
  await page.evaluate(()=>{historyPending=true;historyChanged=false;});await page.locator('#mhReload').click();await page.waitForFunction(()=>document.getElementById('mhStatus').textContent.includes('조회 기준'));assert.equal(await page.locator('#mhPdf').isDisabled(),true);assert.match(await page.locator('.mh-story h2').innerText(),/확인/);
  await page.evaluate(()=>{historyPending=false;historyFail=true;});await page.locator('#mhReload').click();await page.waitForFunction(()=>document.getElementById('mhStatus').textContent.includes('가상 연결 오류'));assert.equal(await page.locator('#mhPdf').isDisabled(),true);
- await page.evaluate(()=>{historyFail=false;historyDelay=true;});await page.locator('#mhReload').click();await page.waitForFunction(()=>typeof releaseHistory==='function');await page.locator('#mhStudent').selectOption('');await page.evaluate(()=>{historyDelay=false;releaseHistory();});await page.waitForTimeout(50);assert.equal(await page.locator('#mhBody').innerText(),'');
- await page.locator('#mhStudent').selectOption('two');await page.waitForFunction(()=>document.getElementById('mhStatus').textContent.includes('두번째학생'));assert.doesNotMatch(await page.locator('#mhStatus').innerText(),/가상학생/);
+ await page.evaluate(()=>{historyFail=false;historyDelay=true;});await page.locator('#mhReload').click();await page.waitForFunction(()=>typeof releaseHistory==='function');await page.locator('#mhClear').click();await page.evaluate(()=>{historyDelay=false;releaseHistory();});await page.waitForTimeout(50);assert.equal(await page.locator('#mhBody').innerText(),'');
+ await find('두번째학생');await page.waitForFunction(()=>document.getElementById('mhStatus').textContent.includes('두번째학생'));assert.doesNotMatch(await page.locator('#mhStatus').innerText(),/가상학생/);
  await page.evaluate(()=>document.dispatchEvent(new Event('feecalc-auth-change')));assert.equal(await page.locator('#mhBody').innerText(),'');assert.equal(await page.locator('#mhPdf').isDisabled(),true);
  await page.getByRole('button',{name:'수강료 계산',exact:true}).click();assert.equal(await page.locator('#workspaceGrid').isVisible(),true);assert.equal(await page.locator('#monthlyHistory').isVisible(),false);
  assert.deepEqual(await page.evaluate(()=>historyWrites),[]);assert.deepEqual(errors,[]);fs.writeFileSync(path.join(proof,'results.json'),JSON.stringify({periodChecks,historyRegression:'pass',errors,productionWrites:0},null,2));console.log('PASS browser: navigation, three-month carry, calendar linkage, parent preview, desktop/mobile, PNG/PDF, stale-source block, pending/error, stale response, student/auth isolation, no writes');

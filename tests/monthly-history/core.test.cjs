@@ -40,20 +40,27 @@ test('initial request, new cost and cash received stay independent, including pr
  assert.equal(estimate({remaining:'0'}).lessons.length,1);
  assert.equal(estimate({payment:'0'}).closing,550000);
 });
-test('unreported payments and schedules do not turn into a demand for the whole subtotal',()=>{
+test('unpaid and unscheduled months show the current amount when records are valid',()=>{
  const unlinked={paid:0,closing:550000,receipts:[]};
- assert.equal(estimate({},unlinked).closing,null);
+ assert.equal(estimate({},unlinked).closing,550000);
  assert.equal(estimate({payment:'0'},unlinked).closing,550000);
  assert.equal(estimate({},{...unlinked,paidSource:'saved'}).closing,550000);
  const noPlans={lessons:[{amount:500000}]};
  const missing=estimate({quote:'400000'},noPlans);
- assert.equal(missing.closing,null);
- assert.equal(missing.plan.total,null);
- assert.equal(missing.plan.delta,null);
- assert.equal(missing.plan.future,null);
- assert.match(C.explanation(missing).text,/예정 수업/);
- assert.equal(estimate({},{...unlinked,provisional:false}).closing,null);
+ assert.equal(missing.closing,100000);
+ assert.equal(missing.plan.total,550000);
+ assert.equal(missing.plan.delta,150000);
+ assert.equal(missing.plan.future,0);
+ assert.match(C.basis(missing),/남은 수업/);
+ const december=estimate({},{...unlinked,opening:781250.5,lessons:[{amount:5945625}],charges:5945625,closing:6726875.5});
+ assert.equal(december.closing,6726875.5);
+ assert.match(C.explanation(december).title,/12월 현재 납부할 금액 6,726,875.5원/);
+ const message=C.message(data(),december);
+ assert.match(message,/수납 기록이 없어/);assert.match(message,/11월 초과금 781,250.5원/);
+ assert.doesNotMatch(message,/확인 필요|1월 수강료에/);
+ assert.equal(estimate({},{...unlinked,provisional:false}).closing,550000);
  assert.equal(estimate({remaining:'0'},noPlans).closing,100000);
+ assert.equal(estimate({payment:'1000'},{...noPlans,paid:null,closing:null}).closing,null);
  assert.equal(estimate({remaining:'0',payment:'1'},{blockers:['단가 확인 필요'],closing:null}).closing,null);
  assert.equal(estimate({payment:'1'},{receipts:[{blocked:'미확인',amount:null}]}).closing,null);
  assert.equal(estimate({remaining:'10000'},{lessons:[{amount:null}]}).closing,null);
@@ -83,4 +90,14 @@ test('estimates flow only over linked automatic openings and never overwrite sav
  assert.match(C.onwardExplanation(adjusted),/시작 잔액 \+80,000원.*차이는 \+130,000원/);
  assert.equal(estimate({},{nextOpeningSource:'saved',nextOpening:null}).closing,null);
  assert.equal(project(estimateFixture(),{...jan,opening:5000})[1].opening,5000);
+});
+
+test('student matching only auto-selects a unique full name and keeps school and name variants searchable',()=>{
+ const list=[{id:'a',name:'하나',school:'새봄고'},{id:'b',name:'하나',school:'겨울고'},{id:'c',name:'하나b',school:'겨울고'}];
+ assert.equal(C.studentMatches(list,'하나').unique,null);
+ assert.equal(C.studentMatches(list,'하나 B').unique.id,'c');
+ assert.equal(C.studentMatches(list,'새봄').unique,null);
+ assert.deepEqual(C.studentMatches(list,'겨울').matches.map(s=>s.id),['b','c']);
+ assert.equal(C.studentMatches(list,'하').matches.length,3);
+ assert.equal(C.duration(2700),'45시간');assert.equal(C.duration(120+45),'2시간 45분');
 });
