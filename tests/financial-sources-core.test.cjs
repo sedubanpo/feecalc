@@ -42,3 +42,13 @@ test('automatic import never treats unresolved, provisional, or wrong-identity r
  const original=C.automaticRows(data,context),edited=structuredClone(original);edited[0].amount=0;
  assert.notEqual(C.signature(original),C.signature(edited));
 });
+
+test('joint payments display the tender while importing only this student share once',()=>{
+ const linked={...data,rows:[{...row,method:'현장카드',note:'[공동수납 #ab012345 1/4] 현장카드 5,070,000원 중 200,000원 · 내부 메모'}]};
+ const imports=C.automaticRows(linked,ctx);
+ assert.equal(imports[0].label,'9월 공동수납 · 현장카드 1/4');
+ assert.equal(imports[0].amount,-200000);
+ assert.equal(imports[0].source.id,row.id);
+ assert.match(C.review(linked,ctx,imports)[0].reason,/이미 반영/);
+ assert.equal(C.automaticRows(linked,{...ctx,provider:'intranet'})[0].label,row.label);
+});

@@ -13,7 +13,10 @@
    const source=provenance({provider:context.provider,id:row.id,studentId:context.studentId,month:context.month,targetMonth:context.targetMonth,fingerprint:row.fingerprint,originalAmount:row.amount});
    const prior=existing.find(item=>item.source?.provider===context.provider&&item.source.id===row.id&&item.source.studentId===context.studentId);
    const reason=String(row.blocked||'')||(!source?'금액·출처 확인 필요':row.amount===0?'반영할 금액 없음':!['carry','extra','other'].includes(row.kind)||row.kind==='carry'&&row.amount>0||row.kind==='extra'&&row.amount<0?'금액 부호 확인 필요':prior?(prior.source.fingerprint===row.fingerprint?'이미 반영한 항목':'이미 반영 · 원본 변경됨. 기존 항목을 삭제한 뒤 다시 검토하세요.'):'');
-   return {id:row.id,label:String(row.label||'조정').slice(0,200),amount:row.amount,estimateAmount:amount(row.estimateAmount)?row.estimateAmount:null,kind:row.kind,date:String(row.date||'').slice(0,20),method:String(row.method||'').slice(0,100),note:String(row.note||'').slice(0,400),source,reason};
+   // Show the linked tender without copying its approval number or internal memo into a notice.
+   const joint=context.provider==='desk'&&String(row.note||'').match(/^\[공동수납 #[a-f0-9]{8} (\d+\/\d+)\]/);
+   const label=joint ? Number(context.month.slice(5))+'월 공동수납 · '+String(row.method||'결제').slice(0,20)+' '+joint[1] : String(row.label||'조정').slice(0,200);
+   return {id:row.id,label,amount:row.amount,estimateAmount:amount(row.estimateAmount)?row.estimateAmount:null,kind:row.kind,date:String(row.date||'').slice(0,20),method:String(row.method||'').slice(0,100),note:String(row.note||'').slice(0,400),source,reason};
   });
  }
  function selected(rows,ids){return rows.filter(r=>ids.includes(r.id)&&!r.reason).map(r=>({label:r.label,amount:r.amount,kind:r.kind,source:r.source}));}
