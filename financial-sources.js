@@ -195,6 +195,7 @@
   const session=autoGeneration;
   const valid=()=>dialog.open&&session===autoGeneration&&key===context()&&!!matchedStudent()&&isServerConfigured();
   const linked=()=>autoState?.key===autoKey();
+  const referenceOnly=()=>linked()&&queryMonth!==targetMonth;
   const error=message=>{
    const e=dialog.querySelector('.draft-error');
    e.textContent=[message,C.recovery(message)].filter(Boolean).join(' ');e.hidden=!message;
@@ -245,14 +246,16 @@
    }
    cancel.textContent=available?'취소':'닫기';
    apply.hidden=!available;apply.disabled=pending||!selected.length;
-   apply.textContent=pending?'원본 확인 중…':selected.length?`${selected.length}건 반영`:'선택 항목 반영';
+   const destination=queryMonth===targetMonth?'':targetMonth+'에 ';
+   apply.textContent=pending?'원본 확인 중…':selected.length?`${destination}${selected.length}건 반영`:'선택 항목 반영';
   }
   function describe(){
    const counts=state=>rows.filter(r=>r.state===state).length;
    const available=counts('available'),applied=counts('applied'),changed=counts('changed'),blocked=counts('blocked'),zero=counts('zero');
    const paired=linked(),otherMonth=queryMonth!==targetMonth;
    const captions=[`${rows.length}건 조회`];
-   if(available)captions.push(`${paired?'미반영':'선택 가능'} ${available}건`);
+   if(referenceOnly())captions.push('참고용');
+   else if(available)captions.push(`${paired?'미반영':'선택 가능'} ${available}건`);
    if(applied)captions.push(`${paired&&issue()?'이전 반영분':'반영 완료'} ${applied}건`);
    if(changed)captions.push(`변경 ${changed}건`);
    if(blocked)captions.push(`확인 필요 ${blocked}건`);
@@ -264,14 +267,16 @@
    if(unresolved)hints.add(desk?`학생 연결을 확인해야 하는 ${unresolved}건은 목록에서 제외했습니다. ${C.recovery('학생 연결')}`:`이전 달 수업 ${unresolved}건의 청구 기준을 확인하세요.`);
    for(const row of rows)if(row.state==='blocked')hints.add(C.recovery(row.reason)||'원본에서 금액과 등록 내용을 확인한 뒤 다시 조회하세요.');
    if(changed&&!paired)hints.add('기존 조정 내역과 원본을 대조하세요. 다시 가져오려면 기존 항목을 삭제한 뒤 조회하세요.');
+   const needsRetry=paired&&(issue()||!otherMonth&&(changed||blocked||available));
    if(paired){
     if(autoState.status==='stale')hints.add('최신 내역을 확인할 때까지 기존 합계는 보류됩니다.');
     if(autoState.status==='loading')hints.add('잔액과 수납을 함께 조회하고 있습니다. 완료 후 내역을 다시 확인하세요.');
-    else if(issue()||changed||blocked||(!otherMonth&&available))hints.add(autoState.progress===false?'월별 시간표에서 잔액·수납 다시 확인을 누르세요.':'자동 계산에서는 잔액과 수납을 함께 다시 불러와야 반영됩니다.');
+    else if(needsRetry)hints.add(autoState.progress===false?'월별 시간표에서 잔액·수납 다시 확인을 누르세요.':
+     `${targetMonth} 계산에 반영하려면 잔액과 수납을 함께 다시 불러오세요.`);
    }
    hint.replaceChildren(...[...hints].map(paragraph));hint.hidden=!hints.size;
-   hint.dataset.tone=blocked||unresolved||changed||otherMonth?'warning':'info';
-   if(paired&&autoState.status!=='loading'&&(issue()||changed||blocked||(!otherMonth&&available)))offerRetry();
+   hint.dataset.tone=blocked||unresolved||changed||(!paired&&otherMonth)?'warning':'info';
+   if(needsRetry&&autoState.status!=='loading')offerRetry();
   }
   function offerRetry(){
    if(currentTab==='progress'&&autoState.progress!==false){
@@ -295,12 +300,13 @@
     }
     meta.textContent=[row.date,row.method].filter(Boolean).join(' · ');
     const reason=row.state==='applied'?(pendingReview?'이전 반영분 · 재조회 필요':'반영 완료'):row.reason;
-    note.textContent=reason||(paired&&desk?'미반영':row.note);
+    const detail=paired&&desk?(referenceOnly()?'':'미반영'):row.note;
+    note.textContent=reason||detail;
     if(row.estimateAmount!==null&&row.amount===null)note.textContent+=' 미확인 청구를 제외한 잠정 합계입니다.';
     value.textContent=typeof row.amount==='number'&&Number.isFinite(row.amount)?money(row.amount):row.estimateAmount!==null?money(row.estimateAmount)+' (잠정)':'금액 미확인';
     value.className=row.amount<0?'financial-negative':row.amount>0?'financial-positive':'';
     input.type='checkbox';input.disabled=!selectable;
-    input.setAttribute('aria-label',[row.label,row.campus,meta.textContent,value.textContent,reason||'선택'].filter(Boolean).join(' '));
+    input.setAttribute('aria-label',[row.label,row.campus,meta.textContent,value.textContent,reason||(referenceOnly()?'참고용':paired?'미반영':'선택')].filter(Boolean).join(' '));
     input.onchange=()=>{input.checked?ids.add(row.id):ids.delete(row.id);preview();};
     details.append(title,meta,note);label.append(input,details,value);fragment.append(label);
    }
@@ -319,13 +325,16 @@
     if(token!==generation||!valid())return;
     if(response.error)throw Error(response.error.message||'조회에 실패했습니다.');
     const {data}=response;
-    rows=C.review(data,options(m),collectAdjustmentItems(true));
+    // A different month in a linked draft is a reference. Its receipts may
+    // already have been settled there, independently of this month's draft.
+    const compareWith=linked()&&m!==targetMonth?[]:collectAdjustmentItems(true);
+    rows=C.review(data,options(m),compareWith);
     queryMonth=m;unresolved=data.unresolved;if(!cached)checkRefresh(m,data);render();
    }catch(e){
     if(token===generation&&valid()){
      checkRefresh(m,null,e.message||'조회 실패');
      status.textContent='조회하지 못했습니다. 기존 입력은 유지됩니다.';error(e.message);
-     if(linked()&&autoState.status!=='loading')offerRetry();
+     if(linked()&&autoState.status!=='loading'&&issue())offerRetry();
     }
    }finally{if(token===generation&&dialog.open){pending=false;preview();}}
   }

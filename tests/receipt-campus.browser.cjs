@@ -140,6 +140,23 @@ const url=process.env.TEST_URL||'http://localhost:48001/';
   setSource([receipt('반포관')],875000);
   await q('#financialSourceRetry').click();await page.waitForFunction(()=>FeeFinancialAuto.ready()&&!progressLoading);
   assert.equal((await items())[0].amount,-62500);assert.equal((await items())[0].kind,'carry');
+  // A valid previous month's payment is for reference. It is neither unpaid
+  // nor an extra discount on top of the January opening.
+  await click('데스크 수납 내역 확인');
+  await page.waitForFunction(()=>document.querySelector('#financialSourceStatus').textContent.includes('연결된 수납 내역이 없습니다'));
+  await q('#financialSourceMonth').fill('2026-12');
+  await q('#financialSourceReload').click();await q('.financial-source-row').first().waitFor();
+  assert.match(await q('#financialSourceStatus').innerText(),/1건 조회 · 참고용/);
+  assert.match(await q(dialog).innerText(),/반포관/);
+  assert.doesNotMatch(await q(dialog).innerText(),/미반영|선택 가능|확인 필요|반영 완료/);
+  assert.ok(await q(apply).isHidden());assert.equal(await q('#financialSourceRetry').count(),0);
+  assert.equal(await q('.financial-source-row input:enabled').count(),0);
+  assert.equal(await q('#financialSourceHint').getAttribute('data-tone'),'info');
+  await shot(dialog,'reference');
+  await q('#financialSourceCancel').click();
+  assert.deepEqual((await items()).map(i=>i.amount),[-62500]);
+  assert.equal(await page.evaluate(()=>FeeFinancialAuto.ready()),true);
+  console.log('PASS prior payment is reference only and does not change the January carry');
   // A newly blocked month must also invalidate an already displayed January opening.
   await review('이월·초과금 내역 확인');
   setSource([receipt('미등록관')],875000);
@@ -189,6 +206,20 @@ const url=process.env.TEST_URL||'http://localhost:48001/';
   assert.ok(await q(preview).isHidden());
   await q('#financialSourceCancel').click();
   console.log('PASS manual keyboard selection, signed refund, changed campus blocks stale import, unchecked reload and duplicate prevention');
+  // Manual cross-month imports remain available, but show the destination
+  // at the point of confirmation. Merely reviewing must leave the draft alone.
+  await start('auto',1);
+  await click('데스크 수납 가져오기');
+  await page.waitForFunction(()=>document.querySelector('#financialSourceStatus').textContent.includes('연결된 수납 내역이 없습니다'));
+  await q('#financialSourceMonth').fill('2026-12');
+  await q('#financialSourceReload').click();
+  await q('.financial-source-row input').first().check();
+  assert.match(await q(apply).innerText(),/2027-01에 1건 반영/);
+  assert.match(await q('#financialSourceHint').innerText(),/선택한 2026-12 내역을 2027-01에 반영/);
+  await setWidth(320);await shot(dialog,'cross-month');
+  await q('#financialSourceCancel').click();
+  assert.deepEqual(await items(),[]);
+  console.log('PASS manual cross-month selection shows its target and can be cancelled');
   assert.ok(calls.filter(c=>c.rpc==='feecalc_desk_payments').every(c=>c.options.fresh));
   assert.deepEqual(failures,[]);
   console.log('PASS isolated verified gateway; no writes');
