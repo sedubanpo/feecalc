@@ -51,7 +51,7 @@ export async function readFeeCalcMonthlyHistory(rawDb,uid,studentId,month){
   if(!known(paid)||!known(charges)||mismatch)blockers.push('수업 상세와 정산 합계를 확인해야 합니다.');
   const closing=blockers.length?null:round(opening+charges-paid);
   const nextSaved=periods[shiftMonth(m,1)]?.opening?.amount;
-  months.push({month:m,opening,openingSource:p.opening?.amount!=null?'saved':'automatic',charges:known(charges)?charges:null,paid:known(paid)?paid:null,paidSource:p.paid?.amount!=null?'saved':'receipts',closing,nextOpening:nextSaved??closing,nextOpeningSource:nextSaved!=null?'saved':'automatic',openingAdjustment:nextSaved!=null&&closing!==null?round(nextSaved-closing):null,blockers,provisional:m>=today.slice(0,7)||future,lessons,receipts:receipts.rows.map(({id,amount,date,label,blocked})=>({id,amount,date,label,blocked})),sourceFingerprint:summary?.sourceFingerprint||''});
+  months.push({month:m,opening,openingSource:p.opening?.amount!=null?'saved':'automatic',charges:known(charges)?charges:null,paid:known(paid)?paid:null,paidSource:p.paid?.amount!=null?'saved':'receipts',closing,nextOpening:nextSaved??closing,nextOpeningSource:nextSaved!=null?'saved':'automatic',openingAdjustment:nextSaved!=null&&closing!==null?round(nextSaved-closing):null,blockers,provisional:m>=today.slice(0,7)||future,lessons,receipts:receipts.rows.map(({id,amount,date,campus,label,blocked})=>({id,amount,date,campus,label,blocked})),sourceFingerprint:summary?.sourceFingerprint||''});
  }
  const result={version:1,studentId,studentName:student.name,month,asOf:new Date().toISOString(),basis:'현재 저장된 수업·수납 기준',months};
  return {...result,fingerprint:createHash('sha256').update(JSON.stringify(months)).digest('hex')};

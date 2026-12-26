@@ -52,3 +52,36 @@ test('joint payments display the tender while importing only this student share 
  assert.match(C.review(linked,ctx,imports)[0].reason,/이미 반영/);
  assert.equal(C.automaticRows(linked,{...ctx,provider:'intranet'})[0].label,row.label);
 });
+
+test('receipt campus stays with the source and never changes the notice or the amount',()=>{
+ const input={...row,date:'2026-09-30',method:'결제링크',note:'내부 메모'};
+ for(const campus of ['반포관','반포2관']){
+  const d={...data,rows:[{...input,campus}]};
+  const [review]=C.review(d,ctx);
+  assert.equal(review.state,'available');
+  const [item]=C.automaticRows(d,ctx);
+  assert.equal(item.source.campus,campus);assert.equal(item.label,row.label);assert.equal(item.amount,-200000);
+  assert.doesNotMatch(JSON.stringify(item),/내부 메모/);
+  assert.equal(C.review(d,ctx,[item])[0].state,'applied');
+  const other={...item,source:{...item.source,campus:campus==='반포관'?'반포2관':'반포관'}};
+  assert.equal(C.review(d,ctx,[other])[0].state,'changed');
+  assert.notEqual(C.signature([item]),C.signature([other]));
+  assert.equal(C.review(d,ctx,[{...item,amount:-1}])[0].state,'changed');
+  assert.equal(C.provenance(JSON.parse(JSON.stringify(item.source))).campus,campus);
+ }
+ const legacy=C.automaticRows(data,ctx)[0];assert.ok(!Object.hasOwn(legacy.source,'campus'));
+ assert.equal(C.provenance({...legacy.source,provider:'intranet',campus:'반포2관'}).campus,undefined);
+});
+test('a blocked receipt is never selectable or rounded down to zero, even with a valid amount',()=>{
+ for(const campus of ['',null,'반포관 외부','<span>관']){
+  const d={...data,rows:[{...row,date:'2026-09-30',method:'결제링크',campus}]};
+  const reviewed=C.review(d,ctx);assert.equal(reviewed[0].state,'blocked');
+  assert.deepEqual(C.selected(reviewed,['receipt']),[]);
+  assert.throws(()=>C.automaticRows(d,ctx),/수납 관 확인 필요.*2026-09-30.*결제링크/);
+ }
+ const blocked={...row,campus:'반포관',blocked:'수납 항목 확인 필요'};
+ assert.throws(()=>C.automaticRows({...data,rows:[blocked]},ctx),/수납 항목/);
+ assert.match(C.recovery('2026-12 수납 자료 확인 필요: 수납 관 확인 필요'),/데스크 포털/);
+ assert.match(C.recovery('수납 연결을 확인하세요.'),/학생/);
+ assert.equal(C.recovery('가상 오류'),'');
+});

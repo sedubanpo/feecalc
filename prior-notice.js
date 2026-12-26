@@ -24,7 +24,7 @@
   if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)||month>=ctx.month){message='현재 계산 월보다 이전인 월을 선택하세요.';status();return;}
   pending=true;message='수업·수납·시작 잔액을 조회하고 있습니다.';status();
   try{
-   const rpc=name=>getSupabaseClient().rpc(name,{p_student_id:studentId,p_month:month});
+   const rpc=name=>getSupabaseClient().rpc(name,{p_student_id:studentId,p_month:month},{fresh:true});
    const [snapshot,desk,opening]=await Promise.all([ctx.fetchSnapshot(month),rpc('feecalc_desk_payments'),rpc('feecalc_intranet_opening')]);
    if(token!==generation||identity!==contextKey()||!isServerConfigured())return;
    const adjustments=[];let sourceIssue='';
@@ -33,14 +33,14 @@
     const data=response.data,rows=FeeFinancialSources.review(data,{provider,studentId,month,targetMonth:month});
     if(data.unresolved)sourceIssue='원본에 미확인 금액 또는 학생 연결 문제가 있습니다. 원본을 확인한 뒤 다시 불러오세요.';
     for(const r of rows){
-     if(r.reason&&r.reason!=='반영할 금액 없음')sourceIssue=r.reason;
-     adjustments.push({id:provider+':'+r.id,label:r.label,amount:r.reason&&r.reason!=='반영할 금액 없음'?null:r.amount,source:r.source,provider,included:true,date:r.date});
+     if(r.state==='blocked')sourceIssue=[r.date,r.reason,FeeFinancialSources.recovery(r.reason)].filter(Boolean).join(' · ');
+     adjustments.push({id:provider+':'+r.id,label:r.label,amount:r.state==='blocked'?null:r.amount,source:r.source,provider,included:true,date:r.date});
     }
     if(provider==='intranet'&&!rows.length)adjustments.push({id:'intranet:missing',label:'시작 잔액 확인 필요',amount:null,provider,included:true});
    }
    FeeCalendar.remember();ctx.options.priorNotice={studentId,targetMonth:ctx.month,month,fetchedAt:new Date().toISOString(),lessons:C.normalizeSnapshot(snapshot).map(r=>({...r,included:true})),adjustments,sourceIssue,makeupRuleVersion:1,modified:false};
    ctx.markTouched();message=`${month} 실제 수업 ${snapshot.lessons.length}건 · 원본 조회 완료. 아래 합계와 포함 항목을 검토하세요.`;version='';render(ctx);
-  }catch(error){if(token===generation){message='조회하지 못했습니다. '+error.message;}}
+  }catch(error){if(token===generation){message=['조회하지 못했습니다.',error.message,FeeFinancialSources.recovery(error.message)].filter(Boolean).join(' ');}}
   finally{if(token===generation){pending=false;status();}}
  }
  function total(d){const rows=[...d.lessons,...d.adjustments].filter(r=>r.included!==false);return d.sourceIssue||rows.some(r=>typeof r.amount!=='number'||!Number.isFinite(r.amount))?null:Math.round(rows.reduce((sum,r)=>sum+r.amount,0)*100)/100;}

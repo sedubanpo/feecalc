@@ -13,7 +13,7 @@ const receipts=()=>[payment('banpo',{business:'반포',amount:-87500,sourceDueMo
 const documents={['intranetStudentPeriods/'+hash('one|2026-11')]:{studentId:'one',lessons:[{id:'lesson',studentId:'one',date:'2026-11-10',className:'과학-개별-검증',teacher:'검증',kind:'regular',start:'17:00',end:'20:00',sourceMinutes:180,billMinutes:180,payMinutes:180,rate:350000,rateUnit:'perClass',reviewed:true,warnings:[],note:''}]}};
 const make=payments=>fixture({payments,documents,periods:{'2026-11':{opening:{amount:0}}}});
 test('all known campuses follow intranet receipt validation, while unknown stays blocked',()=>{
- for(const name of ['반포','세곡','압구정','대치'])for(const business of [name,name+'관',' '+name+'관 ']){
+ for(const name of ['반포','반포2','세곡','압구정','대치'])for(const business of [name,name+'관',' '+name+'관 ']){
   const row=deskPayment('receipt',payment('receipt',{business}));assert.equal(row.blocked,null);assert.equal(row.campus,name+'관');
  }
  for(const business of ['', '미입력', '외부관'])assert.equal(deskPayment('receipt',payment('receipt',{business})).blocked,'수납 관 확인 필요');

@@ -2,7 +2,7 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
 const root=path.resolve(__dirname,'../..'),proof=process.env.EVIDENCE_ROOT||'/tmp/fee-period-cards-artifacts';fs.mkdirSync(proof,{recursive:true});
 function makeData(id='one',month='2026-10'){
  const shift=(m,n)=>{const d=new Date(m+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7);};
- let opening=0;const months=[-2,-1,0].map((delta,i)=>{const m=shift(month,delta),lessons=[];for(let d=1;d<=28;d+=3){const math=d%2===1;lessons.push({id:m+'-'+d,date:m+'-'+String(d).padStart(2,'0'),className:math?'수학-개별정규':'영어-개별정규',teacher:'검증강사',kind:d===7?'cancel':'regular',minutes:90,amount:50000,start:'17:00',end:'18:30',scheduled:m>='2026-10'&&d>21});}const charges=500000,paid=i===0?550000:i===1?400000:450000,closing=opening+charges-paid,r={month:m,opening,openingSource:i?'automatic':'saved',charges,paid,paidSource:'receipts',closing,nextOpening:closing,nextOpeningSource:'automatic',openingAdjustment:null,blockers:[],provisional:i===2,lessons,receipts:[{id:'receipt'+i,date:m+'-02',amount:-paid,label:'납부금액',blocked:''}]};opening=closing;return r;});
+ let opening=0;const months=[-2,-1,0].map((delta,i)=>{const m=shift(month,delta),lessons=[];for(let d=1;d<=28;d+=3){const math=d%2===1;lessons.push({id:m+'-'+d,date:m+'-'+String(d).padStart(2,'0'),className:math?'수학-개별정규':'영어-개별정규',teacher:'검증강사',kind:d===7?'cancel':'regular',minutes:90,amount:50000,start:'17:00',end:'18:30',scheduled:m>='2026-10'&&d>21});}const charges=500000,paid=i===0?550000:i===1?400000:450000,closing=opening+charges-paid,r={month:m,opening,openingSource:i?'automatic':'saved',charges,paid,paidSource:'receipts',closing,nextOpening:closing,nextOpeningSource:'automatic',openingAdjustment:null,blockers:[],provisional:i===2,lessons,receipts:[{id:'receipt'+i,date:m+'-02',amount:-paid,label:'납부금액',campus:i===2?'반포2관':'반포관',blocked:''}]};opening=closing;return r;});
  return {version:1,studentId:id,studentName:id==='one'?'가상학생':'두번째학생',month,asOf:'2026-10-21T08:00:00Z',fingerprint:'fixture-v1-'+id+month,months};
 }
 (async()=>{
@@ -54,6 +54,7 @@ function makeData(id='one',month='2026-10'){
   assert.equal(await page.evaluate(()=>historyCalls),0);
   await lookup.dispatchEvent('compositionend');await page.waitForSelector('#mhBody [data-lesson]');
   assert.match(await page.locator('#mhMatch').innerText(),/검증중/);
+  assert.match(await page.locator('#mhSource').textContent(),/반포2관/);
  });
  assert.match(await page.locator('#mhBody').innerText(),/100,000원/);assert.equal(await page.locator('#mhBody [data-lesson]').count(),10);assert.equal(await page.locator('#workspaceGrid').isVisible(),false);assert.equal(await page.evaluate(()=>historyCalls),1);
  await check('a changed request, net prepayment and replacement remaining fee match across views and exports',async()=>{
@@ -307,6 +308,7 @@ function makeData(id='one',month='2026-10'){
   await page.setViewportSize({width:1440,height:1000});await page.evaluate(()=>document.getElementById('mhMonth').value='2026-10');await page.locator('#mhReload').click();await page.waitForFunction(()=>document.getElementById('mhStatus').textContent.includes('2026-10'));await page.locator('#mhParent').click();
  });
  await page.locator('.mh-range-card:has(input[value=""])').click();await page.locator('#mhIncludeDetails').check();assert.equal(await page.locator('.mh-paper').count(),1);assert.ok(await page.locator('#mhPages .mh-table').count()>=2);assert.doesNotMatch(await page.locator('#mhPages').innerText(),/업무 메모|receipt1/);await page.screenshot({path:path.join(proof,'parent-preview.png'),fullPage:true});await page.locator('#mhClosePreview').click();
+ assert.doesNotMatch(await page.locator('#mhPages').innerText(),/반포2관/);
  await page.setViewportSize({width:390,height:844});await page.evaluate(()=>scrollTo(0,0));assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:path.join(proof,'mobile.png'),fullPage:true});
  await page.setViewportSize({width:1440,height:1000});
  const dl=page.waitForEvent('download');await page.locator('#mhPdf').click();const pdf=await dl;await pdf.saveAs(path.join(proof,'parent.pdf'));assert.ok(fs.statSync(path.join(proof,'parent.pdf')).size>10000);assert.match(await page.locator('#mhStatus').innerText(),/저장했습니다/);

@@ -19,7 +19,7 @@ const root=path.resolve(__dirname,'..'),evidence=process.env.EVIDENCE_ROOT;
  if(rpc==='feecalc_student_memos')return{data:[{memo:'가상 안내 주의 메모 <script>안전한 텍스트</script>',createdAt:'2026-09-07',author:'검증 직원'}]};
  if(rpc==='feecalc_progress'&&params.p_month===window.testPriorSnapshot?.month){window.testPriorCalls++;return{data:window.testPriorSnapshot};}
  if(rpc==='feecalc_progress'&&window.testProgressSnapshot)return{data:params.p_month===window.testProgressSnapshot.month?window.testProgressSnapshot:{studentId:params.p_student_id,month:params.p_month,lessons:[]}};
- if(['feecalc_desk_payments','feecalc_intranet_opening'].includes(rpc)){window.testFinancialCalls=(window.testFinancialCalls||0)+1;if(window.testFinancialDelay)await new Promise(r=>window.testFinancialResolve=r);return{data:structuredClone(window.testFinancialData[rpc])};}
+ if(['feecalc_desk_payments','feecalc_intranet_opening'].includes(rpc)){window.testFinancialCalls=(window.testFinancialCalls||0)+1;if(window.testFinancialDelay)await new Promise(r=>window.testFinancialResolve=r);const source=window.testFinancialData?.[rpc];return{data:source?.month===params.p_month?structuredClone(source):{studentId:params.p_student_id,month:params.p_month,rows:[]}};}
  if(rpc==='feecalc_get_record'&&window.testSavedRecord)return{data:structuredClone(window.testSavedRecord)};
  if(rpc==='feecalc_get_app_settings')return{data:window.testSettings};
  if(rpc==='feecalc_save_app_settings'){window.testSettings=params.p_settings;return{data:{}};}
@@ -191,7 +191,7 @@ const root=path.resolve(__dirname,'..'),evidence=process.env.EVIDENCE_ROOT;
  const source=await page.evaluate(()=>JSON.stringify(progressState.snapshot)),writes=await page.evaluate(()=>testWrites.length);
  await page.locator('#workCalendar [data-day="2"]').click({position:{x:70,y:110}});
  assert.equal(await page.locator('#temporaryLessonDialog').evaluate(n=>n.open),true);
- assert.equal(await page.locator('#temporaryCourse').evaluate(n=>document.activeElement===n),true);
+ assert.equal(await page.locator('#temporaryCourseCards [aria-pressed="true"]').evaluate(n=>document.activeElement===n&&!n.hidden),true);
  await page.locator('[name=temporaryScope][value=repeat]').check();
  await page.locator('#temporaryWeekdays [data-weekday="1"]').click();
  assert.match(await page.locator('#temporaryPreview').innerText(),/9회.*562,500원/);
@@ -218,7 +218,7 @@ const root=path.resolve(__dirname,'..'),evidence=process.env.EVIDENCE_ROOT;
  const saved=await page.evaluate(()=>collectCalculatorState());await page.evaluate(s=>applyCalculatorState(s),saved);await page.waitForFunction(()=>progressVerified&&!progressLoading);
  assert.equal(await page.evaluate(()=>progressState.temporary.length),1);assert.equal(await page.evaluate(()=>progressResult().predictedAmount),62500);
  await page.locator('#workCalendar').getByRole('button',{name:'3일 임시 수업 추가',exact:true}).focus();await page.keyboard.press('Enter');
- await page.locator('#temporaryCourse').selectOption('custom');await page.locator('#temporaryName').fill('국어-1:1');await page.locator('#temporaryTeacher').fill('추가강사');await page.locator('#temporaryStart').fill('22:00');await page.locator('#temporaryHours').fill('3');await page.locator('#temporaryAmount').fill('0');
+ await page.locator('#temporaryCourseCards').getByRole('button',{name:/새 수업 직접 입력/}).click();await page.locator('#temporaryName').fill('국어-1:1');await page.locator('#temporaryTeacher').fill('추가강사');await page.locator('#temporaryStart').fill('22:00');await page.locator('#temporaryHours').fill('3');await page.locator('#temporaryAmount').fill('0');
  assert.match(await page.locator('#temporaryError').innerText(),/자정/);assert.equal(await page.locator('#temporaryConfirm').isDisabled(),true);
  await page.locator('#temporaryHours').fill('1');assert.equal(await page.locator('#temporaryConfirm').isDisabled(),false);await page.locator('#temporaryConfirm').click();
  assert.equal(await page.evaluate(()=>progressState.temporary.length),2);assert.equal(await page.evaluate(()=>progressResult().predictedAmount),62500);
@@ -306,9 +306,9 @@ const root=path.resolve(__dirname,'..'),evidence=process.env.EVIDENCE_ROOT;
  assert.equal(await page.evaluate(()=>progressReady()),false);assert.equal(await page.evaluate(()=>progressState.planned.length),9);
  await page.evaluate(()=>loadProgressLessons({preserveForecast:true}));assert.equal(await page.evaluate(()=>progressReady()),true);
  // Editing the date period also constrains a moved next-month plan, then restores it.
- await page.locator('#progressEnd').fill('2026-10-06');await page.locator('#progressEnd').dispatchEvent('change');
+ await page.locator('#planner-end').click();await page.getByRole('button',{name:'2026-10-06 종료일',exact:true}).click();
  assert.equal(await page.locator('#workCalendar [data-day="7"] .calendar-event').count(),0);
- await page.locator('#progressEnd').fill('2026-10-31');await page.locator('#progressEnd').dispatchEvent('change');
+ await page.locator('#planner-end').click();await page.getByRole('button',{name:'2026-10-31 종료일',exact:true}).click();
  assert.equal(await page.locator('#workCalendar [data-day="7"] .calendar-event').count(),1);
  // Save through the actual frontend RPC path, serialize, clear, and reopen.
  await page.locator('#workCalendar [data-day="13"] .calendar-event').click();await page.locator('#lessonEditDelete').click();
@@ -455,6 +455,9 @@ const root=path.resolve(__dirname,'..'),evidence=process.env.EVIDENCE_ROOT;
  await check('past-month saved notice drops automatic final-day charge and reflects latest deleted lesson',async()=>{
  await page.setViewportSize({width:1920,height:1100});
  await page.evaluate(()=>{
+ // This case contains only manual adjustments. Do not carry the previous
+ // case's deliberately blocked opening into a separate synthetic ledger.
+ window.testFinancialData=null;
  const otherDates=[1,8,14,17,19,21,22,26,28,29];
  window.settlementSource={studentId:'one',month:'2026-09',fetchedAt:'2026-10-03T00:00:00Z',lessons:[
  ...Array.from({length:15},(_,i)=>({id:'settlement-other-'+i,date:'2026-09-'+String(otherDates[i%otherDates.length]).padStart(2,'0'),className:'국어-1:1-검증국어',teacher:'검증국어',minutes:120,amount:i===14?306250:175000,start:i>=10?'16:00':'13:00',end:i>=10?'18:00':'15:00',kind:'regular'})),
@@ -475,11 +478,17 @@ const root=path.resolve(__dirname,'..'),evidence=process.env.EVIDENCE_ROOT;
  assert.equal(await page.locator('#captureArea .notice-event.predicted').count(),0);assert.equal(await page.locator('#captureArea .notice-event').count(),19);
  await page.evaluate(()=>{FeeCalendar.navigate('progress');setProgressCutoff('2026-09-23');restoreProgressForecast();});assert.equal(await page.evaluate(()=>progressResult().predicted.length),0);await page.evaluate(()=>FeeCalendar.navigate('notice'));
  const restored=await page.evaluate(()=>collectCalculatorState());await page.evaluate(s=>{applyCalculatorState(s);FeeCalendar.navigate('notice');},restored);await page.waitForFunction(()=>progressVerified&&!progressLoading);assert.equal(await page.locator('#dispTotal').innerText(),'818,750원');
+ assert.equal(await page.evaluate(()=>testWrites.length),await page.evaluate(()=>settlementWrites));
  if(evidence)await page.locator('#captureArea').screenshot({path:path.join(evidence,'settlement-desktop.png')});
  await page.evaluate(()=>{window.copiedNotice=null;});await page.locator('#copyNoticeImage').click();await page.waitForFunction(()=>!!copiedNotice,{timeout:30000});
  const png=await page.evaluate(async()=>Array.from(new Uint8Array(await copiedNotice.arrayBuffer())));assert.ok(png.length>10000);if(evidence)fs.writeFileSync(path.join(evidence,'settlement-export.png'),Buffer.from(png));
  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));if(evidence)await page.locator('#captureArea').screenshot({path:path.join(evidence,'settlement-mobile.png')});await page.setViewportSize({width:1440,height:1000});
- assert.equal(await page.evaluate(()=>JSON.stringify(testProgressSnapshot)),await page.evaluate(()=>JSON.stringify(settlementSource)));assert.equal(await page.evaluate(()=>testWrites.length),await page.evaluate(()=>settlementWrites));
+ assert.equal(await page.evaluate(()=>JSON.stringify(testProgressSnapshot)),await page.evaluate(()=>JSON.stringify(settlementSource)));
+ // A successful image copy saves a single calculator record. It must not write back to lesson or payment sources.
+ await page.waitForFunction(()=>testWrites.length>settlementWrites);
+ assert.equal(await page.evaluate(()=>testWrites.length),await page.evaluate(()=>settlementWrites+1));
+ assert.equal(await page.evaluate(()=>testWrites.at(-1).p_total_text),'818,750원');
+ assert.equal(await page.evaluate(()=>testWrites.at(-1).p_payload.studentId),'one');
  });
  await check('past-month explicit manual dates and temporary drafts remain separately marked',async()=>{
  await page.evaluate(()=>{const saved=collectCalculatorState();saved.progress.mode='manual';saved.progress.rangeExplicit=false;saved.progress.cutoff='2026-09-29';saved.progress.manual=[{templateId:'settlement-math-23',date:'2026-09-30'}];saved.progress.temporary=[{id:'local:settlement',date:'2026-09-25',className:'영어-개별-임시강사',teacher:'임시강사',minutes:60,amount:0,start:'15:00',end:'16:00',kind:'regular'}];applyCalculatorState(saved);FeeCalendar.navigate('notice');});await page.waitForFunction(()=>progressVerified&&!progressLoading);
@@ -537,13 +546,21 @@ const root=path.resolve(__dirname,'..'),evidence=process.env.EVIDENCE_ROOT;
  assert.equal(await page.locator('[onclick="saveServerRecord(\'insert\')"]').isEnabled(),true);
  const before=await page.evaluate(()=>testWrites.length);await page.evaluate(()=>saveServerRecord('insert'));
  assert.equal(await page.evaluate(()=>testWrites.length),before+1);assert.equal(await page.evaluate(()=>testWrites.at(-1).p_payload.progress.snapshot.lessons[0].amount),null);
- assert.equal(await page.evaluate(()=>progressReady()),false);assert.equal(await page.evaluate(()=>getAdjustmentTotal()),0);
- await page.locator('#financialAutoSummary button').first().click();await page.waitForFunction(()=>document.querySelectorAll('.financial-source-row').length===1);
+ assert.equal(await page.evaluate(()=>progressReady()),false);
+ // A missing lesson price still prevents output. Both verified adjustments
+ // belong to the draft, and opening their details must not add either twice.
+ assert.equal(await page.evaluate(()=>getAdjustmentTotal()),-40000);
+ await page.getByRole('button',{name:'데스크 수납 내역 확인',exact:true}).click();
+ await page.locator('.financial-source-row').waitFor();
  assert.equal(await page.evaluate(()=>testFinancialCalls),2);
- await page.locator('.financial-source-row input').check();await page.locator('#financialSourceApply').click();await page.waitForFunction(()=>!document.querySelector('#financialSourceDialog'));
- assert.equal(await page.evaluate(()=>testFinancialCalls),3);assert.equal(await page.evaluate(()=>getAdjustmentTotal()),-50000);
- await page.getByRole('button',{name:'데스크 수납 가져오기',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.financial-source-row').length===1);
- assert.equal(await page.locator('.financial-source-row input').isDisabled(),true);await page.locator('#financialSourceCancel').click();
+ assert.equal(await page.locator('.financial-source-row input').isDisabled(),true);
+ assert.ok(await page.locator('#financialSourceApply').isHidden());
+ await page.locator('#financialSourceReload').click();
+ await page.locator('.financial-source-row').waitFor();
+ assert.equal(await page.evaluate(()=>testFinancialCalls),3);
+ assert.equal(await page.evaluate(()=>getAdjustmentTotal()),-40000);
+ assert.equal(await page.locator('.financial-source-row input').isDisabled(),true);
+ await page.locator('#financialSourceCancel').click();
  });
  await check('explicit November range includes day one on screen and after draft restore',async()=>{
  await page.evaluate(()=>{
@@ -553,7 +570,7 @@ const root=path.resolve(__dirname,'..'),evidence=process.env.EVIDENCE_ROOT;
  applyCalculatorState({currentTab:'progress',studentId:'one',studentName:'검증학생',targetYear:2026,targetMonth:11,progress:{snapshot:testProgressSnapshot,mode:'manual',cutoff:'2026-11-01',endDate:'2026-11-30',planned}});FeeCalendar.navigate('progress');
  });
  await page.waitForFunction(()=>progressVerified&&!progressLoading);
- await page.locator('#progressEnd').fill('2026-11-18');await page.locator('#progressEnd').dispatchEvent('change');
+ await page.locator('#planner-end').click();await page.getByRole('button',{name:'2026-11-18 종료일',exact:true}).click();
  assert.deepEqual(await page.evaluate(()=>progressResult().predicted.map(r=>r.date)),['2026-11-01','2026-11-08','2026-11-15']);
  assert.equal(await page.locator('#workCalendar .calendar-event').count(),3);
  assert.equal(await page.getByRole('button',{name:'2026-11-01 예상 수업',exact:true}).isEnabled(),true);
@@ -590,7 +607,7 @@ const root=path.resolve(__dirname,'..'),evidence=process.env.EVIDENCE_ROOT;
  assert.match(await prior.textContent(),/10-15 기준.*62,500원/);
  assert.equal(await page.evaluate(()=>progressResult().predictedAmount),0);
  await page.locator('#temporaryCancel').click();await open();
- await page.locator('#temporaryCourse').selectOption(await prior.getAttribute('value'));
+ await page.locator('#temporaryCourseCards').getByRole('button',{name:/2026년 10월 기준/}).first().click();
  assert.equal(await page.locator('#temporaryStart').inputValue(),'17:00');
  assert.equal(await page.locator('#temporaryHours').inputValue(),'2');
  await page.locator('#temporaryConfirm').click();

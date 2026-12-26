@@ -47,7 +47,7 @@
     tag.onchange=()=>query(tag.value);
     el('Query').onclick=()=>query(tag.value);
     function errorMessage(e){
-        return e instanceof TypeError||e.name==='TimeoutError'?'시간표 또는 정산 서버에 연결하지 못했습니다. 다시 시도해 주세요.':e.message;
+        return e instanceof TypeError||e.name==='TimeoutError'?'시간표 또는 정산 서버에 연결하지 못했습니다. 다시 시도해 주세요.':[e.message,FeeFinancialSources.recovery(e.message)].filter(Boolean).join(' ');
     }
     async function query(tagId){
         clear();busy(true);

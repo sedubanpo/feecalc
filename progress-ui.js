@@ -105,7 +105,10 @@ async function loadProgressLessons(options={}) {
         progressStatus=snapshot.lessons.length ? `최신 수업 ${snapshot.lessons.length}건을 확인했습니다. 마지막 수업일 ${snapshot.lessons.map(r=>r.date).sort().at(-1)}.` : progressState.planned?.length?'선택한 월에 입력 수업이 없습니다. 이어받은 예정 수업은 달력에서 이동·수정할 수 있습니다.':basis[0]?.lessons.length?`${month} 입력 수업 없음 · ${basis[0].month} 기준 수업 ${basis[0].lessons.length}건을 불러왔습니다.`:`${month}과 ${ProgressCore.previousMonth(month)} 모두 입력 수업이 없습니다. 달력의 + 버튼으로 임시 수업을 추가하세요.`;
     } catch(error) {
         globalThis.FeeFinancialAuto?.fail(financialToken,error);
-        if (request===progressRequest && epoch===staffAuthEpoch) progressStatus=`${error.message} 다시 불러오기로 재시도하세요.${progressBound()?' 기존에 불러온 데이터는 유지됩니다.':''}`;
+        if (request===progressRequest && epoch===staffAuthEpoch) {
+            const help=globalThis.FeeFinancialSources?.recovery(error.message);
+            progressStatus=[error.message,help,'수업·잔액·수납을 다시 불러오세요.'].filter(Boolean).join(' ');
+        }
     } finally { if(request===progressRequest){progressLoading=false;renderProgress();} }
 }
 function setProgressMode(mode) { progressState.mode=mode==='manual'?'manual':'auto'; renderProgress(); }

@@ -224,7 +224,7 @@ addAdjustmentItem = function(label = '', amount = '', options = {}) {
     const id = `adjustment-${++adjustmentItemCounter}`, kind = options.kind || 'other';
     document.getElementById('adjustmentList').insertAdjacentHTML('beforeend', `<div id="${id}" class="adjustment-item" data-kind="${kind}">${adjustmentKindButtons(id,kind)}<div class="adjustment-fields"><input class="adjustment-label" aria-label="조정 내용" value="${escapeHtml(label)}" placeholder="조정 내용" oninput="handleAdjustmentInput()"><div class="adjustment-money"><span class="adjustment-plus" aria-hidden="true">${Number(amount)>0?'+':''}</span><input type="number" class="adjustment-amount" aria-label="조정 금액 (원)" value="${amount === '' ? '' : Number(amount)||0}" placeholder="금액 (원)" oninput="normalizeAdjustmentSign(this)"><span class="adjustment-currency" aria-hidden="true">원</span></div><button type="button" class="ui-button" aria-label="이월·초과금 항목 삭제" onclick="removeAdjustmentItem('${id}')">삭제</button></div></div>`);
     const row=document.getElementById(id),source=window.FeeFinancialSources?.provenance(options.source);
-    if(source){row._financialSource=source;const note=document.createElement('small');note.className='adjustment-source';note.textContent=`${source.provider==='desk'?'데스크 수납':'인트라넷 잔액'} · ${source.month}`;row.append(note);}
+    if(source){row._financialSource=source;const note=document.createElement('small');note.className='adjustment-source';note.textContent=[source.provider==='desk'?'데스크 수납':'인트라넷 잔액',source.campus,source.month].filter(Boolean).join(' · ');row.append(note);}
     updateAdjustmentTone(row);
     if (!options.silent) handleAdjustmentInput();
 };

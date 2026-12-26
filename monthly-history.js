@@ -143,7 +143,7 @@
    else{if(!pending.has(key))pending.set(key,getSupabaseClient().rpc('feecalc_monthly_history',{p_student_id:id,p_month:m}).finally(()=>pending.delete(key)));const response=await pending.get(key);if(response.error)throw Error(response.error.message);result=C.validate(response.data,id,m);if(token===epoch&&key===context()){cache.set(key,{at:Date.now(),data:result});while(cache.size>8)cache.delete(cache.keys().next().value);}}
    if(token!==epoch||key!==context()||!active)return;
    setSnapshot(result);selectedMonth=m;renderKey=key;render();
-  }catch(e){if(token===epoch){$('mhStatus').textContent=(e.message||'조회하지 못했습니다.')+' 새로고침으로 다시 시도해 주세요.';}}
+  }catch(e){if(token===epoch){$('mhStatus').textContent=[e.message||'조회하지 못했습니다.',FeeFinancialSources.recovery(e.message),'새로고침으로 다시 시도해 주세요.'].filter(Boolean).join(' ');}}
   finally{if(token===epoch){busy=false;$('mhReload').disabled=false;host.removeAttribute('aria-busy');}}
  }
  function amount(v){return `<span class="mh-${v>0?'positive':v<0?'negative':'neutral'}">${esc(C.signed(v))}</span>`;}
@@ -322,7 +322,7 @@
   $('mhActivity').classList.toggle('mh-busy-month',dense(r));
   $('mhActivity').innerHTML=detail(r);
   if(detailsOpen&&$('mhActivity').querySelector('.mh-full'))$('mhActivity').querySelector('.mh-full').open=true;
-  $('mhSource').innerHTML=`<h3>조회한 수납 기록</h3>${receiptsTable(r.source)}<p>원본 기준 · 시작 잔액 ${C.signed(r.source.opening)} · 수업료 ${C.money(r.source.charges)} · 납부·환불 반영 ${amount(C.known(r.source.paid)?-r.source.paid:null)} · 잔액 ${C.signed(r.source.closing)}</p>${notes(r.source)}`;
+  $('mhSource').innerHTML=`<h3>조회한 수납 기록</h3>${receiptsTable(r.source,true)}<p>원본 기준 · 시작 잔액 ${C.signed(r.source.opening)} · 수업료 ${C.money(r.source.charges)} · 납부·환불 반영 ${amount(C.known(r.source.paid)?-r.source.paid:null)} · 잔액 ${C.signed(r.source.closing)}</p>${notes(r.source)}`;
   host.querySelectorAll('[data-subject]').forEach((b,i)=>b.onclick=()=>{
    selectedGroup=selectedGroup===b.dataset.subject?'':b.dataset.subject;
    selectedDay='';refreshEstimate();
@@ -368,7 +368,10 @@
   refreshEstimate();
  }
 
- function receiptsTable(r){return `${r.plan?.payment!=null?'<p>아래는 조회 당시 기록입니다. 이번 안내에는 직접 확인한 납부액 '+C.money(r.paid)+'을 적용했습니다.</p>':''}<table class="mh-table"><thead><tr><th>납부일</th><th>내용</th><th>정산 반영</th></tr></thead><tbody>${r.receipts.map(p=>`<tr><td>${esc(p.date||'날짜 확인')}</td><td>${esc(p.label)}${p.blocked?' · 확인 필요':''}</td><td>${amount(p.amount)}</td></tr>`).join('')||'<tr><td colspan="3">연결된 납부·환불 내역이 없습니다.</td></tr>'}</tbody></table><p class="mh-hint">납부는 잔액에서 차감(−), 환불은 더하기(+)로 표시합니다.</p>`;}
+ function receiptsTable(r,staff=false){
+  const help=staff?[...new Set(r.receipts.map(p=>FeeFinancialSources.recovery(p.blocked)).filter(Boolean))]:[];
+  return `${r.plan?.payment!=null?'<p>아래는 조회 당시 기록입니다. 이번 안내에는 직접 확인한 납부액 '+C.money(r.paid)+'을 적용했습니다.</p>':''}<table class="mh-table"><thead><tr><th>납부일</th><th>내용</th><th>정산 반영</th></tr></thead><tbody>${r.receipts.map(p=>`<tr><td>${esc(p.date||'날짜 확인')}${staff&&p.campus?'<br>'+esc(p.campus):''}</td><td>${esc(p.label)}${p.blocked?' · '+(staff?esc(p.blocked):'확인 필요'):''}</td><td>${amount(p.amount)}</td></tr>`).join('')||'<tr><td colspan="3">연결된 납부·환불 내역이 없습니다.</td></tr>'}</tbody></table><p class="mh-hint">납부는 잔액에서 차감(−), 환불은 더하기(+)로 표시합니다.</p>${help.map(t=>'<p class="mh-hint">'+esc(t)+'</p>').join('')}`;
+ }
  function printHeader(r,subtitle){return `<header class="mh-paper-header"><img src="assets/brand/sedu-warm.svg" alt="에스에듀"><div><span>에스에듀 반포관</span><h2>${esc(data.studentName)} · ${/^\d{4}-\d{2}$/.test(r.month)?FeeMonthPicker.format(r.month):r.month}</h2><p>${subtitle}${r.provisional?' · 예상 금액':''}</p></div></header>`;}
  function selectedRange(){
   if($('mhPreview').hidden||!$('mhRange').value)return null;

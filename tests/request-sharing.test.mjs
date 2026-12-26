@@ -44,26 +44,33 @@ test('failed shared read is not zero or cached and can be retried',async()=>{
 function ui(){
  const nodes=new Map(),calls=[],added=[];
  class Element{
-  constructor(){this.children=[];this.classList={add(){}};this.value='';this.open=false;this.handlers={};}
-  append(...items){this.children.push(...items);}replaceChildren(...items){this.children=items;}setAttribute(){}focus(){}remove(){}
+  constructor(tag){this.tag=tag;this.dataset={};this.children=[];this.classList={add(){}};this.value='';this.open=false;this.handlers={};}
+  append(...items){
+   for(const item of items){if(item.tag==='fragment')this.append(...item.children);else{item.parent=this;this.children.push(item);}}
+  }
+  replaceChildren(...items){this.children=[];this.append(...items);}
+  closest(tag){return this.tag===tag?this:this.parent?.closest(tag);}
+  querySelectorAll(tag){return this.children.flatMap(child=>child.tag===tag?[child]:child.querySelectorAll(tag));}
+  setAttribute(){}focus(){}remove(){}
   addEventListener(type,fn){this.handlers[type]=fn;}showModal(){this.open=true;}close(){this.open=false;this.handlers.close?.();}
-  querySelector(selector){if(!this.selectors)this.selectors=new Map();if(!this.selectors.has(selector))this.selectors.set(selector,new Element());return this.selectors.get(selector);}
+  querySelector(selector){if(selector.startsWith('#'))return el(selector.slice(1));if(!this.selectors)this.selectors=new Map();if(!this.selectors.has(selector))this.selectors.set(selector,new Element());return this.selectors.get(selector);}
  }
  const el=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};el('targetYear').value='2026';el('targetMonth').value='10';el('adjustmentArea').firstElementChild=new Element();
- const ctx={FeeFinancialSources:require('../financial-sources-core.js'),document:{getElementById:el,createElement:()=>new Element(),body:new Element(),addEventListener(){}},staffAuthEpoch:1,matchedStudent:()=>({id:'synthetic',name:'test'}),currentTab:'progress',isServerConfigured:()=>true,getAdjustmentTotal:()=>0,collectAdjustmentItems:()=>[],getSupabaseClient:()=>({rpc:(...args)=>new Promise(resolve=>calls.push({args,resolve}))}),FeeCalendar:{remember(){},commit(){}},addAdjustmentItem:(...args)=>added.push(args),syncLegacyAdjustmentInput(){}};
+ const ctx={FeeFinancialSources:require('../financial-sources-core.js'),document:{getElementById:el,createElement:tag=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),body:new Element(),addEventListener(){}},staffAuthEpoch:1,matchedStudent:()=>({id:'synthetic',name:'test'}),currentTab:'progress',isServerConfigured:()=>true,getAdjustmentTotal:()=>0,collectAdjustmentItems:()=>[],getSupabaseClient:()=>({rpc:(...args)=>new Promise(resolve=>calls.push({args,resolve}))}),FeeCalendar:{remember(){},commit(){}},addAdjustmentItem:(...args)=>added.push(args),syncLegacyAdjustmentInput(){}};
  vm.runInNewContext(readFileSync(new URL('../financial-sources.js',import.meta.url),'utf8'),ctx);
  el('adjustmentArea').firstElementChild.children[0].children[1].onclick();
  const row={id:'receipt',amount:-100,kind:'other',label:'test',fingerprint:'a'.repeat(64)};
  const data=patch=>({studentId:'synthetic',month:'2026-10',rows:[{...row,...patch}]});
- return {el,calls,added,data,ctx};
+ const form=ctx.document.body.children[0].querySelector('form');
+ return {el,calls,added,data,ctx,reload:()=>form.onsubmit({preventDefault(){}})};
 }
 test('dialog blocks repeated load and apply; verification is fresh and changed amount is rejected',async()=>{
- const u=ui();assert.equal(u.calls.length,1);assert.equal(u.el('financialSourceReload').disabled,true);assert.equal(u.el('financialSourceMonth').disabled,true);
- await u.el('financialSourceReload').onclick();assert.equal(u.calls.length,1);
+ const u=ui();assert.equal(u.calls.length,1);assert.equal(u.calls[0].args[2].fresh,true);assert.equal(u.el('financialSourceReload').disabled,true);assert.equal(u.el('financialSourceMonth').disabled,true);
+ await u.reload();assert.equal(u.calls.length,1);
  u.calls[0].resolve({data:u.data()});await tick();assert.equal(u.el('financialSourceReload').disabled,false);
  const input=u.el('financialSourceRows').children[0].children[0];input.checked=true;input.onchange();
- const applying=u.el('financialSourceApply').onclick();await u.el('financialSourceApply').onclick();await u.el('financialSourceReload').onclick();assert.equal(u.calls.length,2);assert.equal(u.calls[1].args[2].fresh,true);
- u.calls[1].resolve({data:u.data({amount:-200,fingerprint:'b'.repeat(64)})});await applying;assert.equal(u.added.length,0);
+ const applying=u.el('financialSourceApply').onclick();assert.equal(input.disabled,true);await u.el('financialSourceApply').onclick();await u.reload();assert.equal(u.calls.length,2);assert.equal(u.calls[1].args[2].fresh,true);
+ u.calls[1].resolve({data:u.data({amount:-200,fingerprint:'b'.repeat(64)})});await applying;assert.equal(u.added.length,0);assert.equal(u.el('financialSourceRows').children.length,0);assert.equal(u.el('financialSourceApply').disabled,true);
 });
 test('unchanged verification preserves amount and provenance, failure never imports zero',async()=>{
  for(const fail of [false,true]){

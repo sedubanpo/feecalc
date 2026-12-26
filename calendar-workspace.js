@@ -176,7 +176,12 @@
         el('calendarSubject').innerHTML=['전체',...subjects].map(s=>`<option ${selectedSubject===s?'selected':''}>${esc(s)}</option>`).join('');
         el('workTitle').textContent=`${el('targetMonth').value}월 · ${currentTab==='timetable'?'시간표 배치':TAB_LABELS[currentTab]||'월간 수업 계산'}`;
         const student=getCurrentStudentName()||'학생 선택';
-        let detail=`${lessons.length}건 · ${Number(lessons.reduce((s,r)=>s+r.hours,0).toFixed(2))}시간`;
+        const hours=Number(lessons.reduce((s,r)=>s+r.hours,0).toFixed(2));
+        let detail=`${lessons.length}건 · ${hours}시간`;
+        if(currentTab==='progress'&&lessons.length){
+            const forecast=lessons.filter(r=>r.predicted).length;
+            detail=`진행 ${lessons.length-forecast}건 · 예상 ${forecast}건 · ${hours}시간`;
+        }
         if(currentTab==='manual')detail=`${[...el('manualList').querySelectorAll('.sub-count')].reduce((sum,input)=>sum+Number(input.value),0)}회`;
         if(currentTab==='guide')detail=`추산 ${collectGuideEstimateRows().length}명`;
         if(currentTab==='payment')detail=`납부·수업 내역 ${el('paymentGridBody').rows.length}건`;

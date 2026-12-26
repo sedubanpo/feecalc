@@ -1,6 +1,7 @@
 // Apply to a fresh, verified feeCalculatorApi deployment source only.
 import fs from 'node:fs';
 import path from 'node:path';
+import {campusRule} from './receipt-campus-rule.mjs';
 const dir=process.argv[2];
 if(!dir)throw Error('Verified deployment source directory required');
 function update(name,changes){
@@ -12,11 +13,13 @@ function update(name,changes){
  }
  fs.writeFileSync(file,source);
 }
-// Match intranetApi's deployed receipt contract (2026-12-04). A student's
-// receipts may be collected at any known campus; unknown campuses stay blocked.
+// Never insert a second mapping when replaying the legacy balance patch.
+const contract=fs.readFileSync(path.join(dir,'contracts.js'),'utf8');
+if(contract.includes('const branch = String(row.business')&&!contract.includes(campusRule))
+ throw Error('Review receipt rules with apply-receipt-campus.mjs before the balance patch.');
+const linkCheck='  const linkLifecycleCandidate = row?.source === "desk_portal_payment_link";';
 update('contracts.js',[
- ['  const linkLifecycleCandidate = row?.source === "desk_portal_payment_link";',
-  '  const branch = String(row.business || "").trim().replace(/관$/, "");\n  const campus = ["반포", "세곡", "압구정", "대치"].includes(branch) ? branch + "관" : "";\n  const linkLifecycleCandidate = row?.source === "desk_portal_payment_link";'],
+ [linkCheck,campusRule+'\n'+linkCheck],
  ['        : !["반포", "반포관"].includes(row.business)','        : !campus'],
  ['    date: paid,\n    amount: Math.abs(amount),','    date: paid,\n    campus,\n    amount: Math.abs(amount),']
 ]);
