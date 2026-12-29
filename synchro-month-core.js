@@ -2,6 +2,7 @@
 // Week numbers match CalendarWeeks in Synchro-S (Monday first, clipped to the month).
 (function(root){
     const C=typeof module==='object'?require('./calendar-core.js'):root.FeeCalendarCore;
+    const P=typeof module==='object'?require('./progress-core.js'):root.ProgressCore;
     const clock=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
     const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
     const overlap=(a,b)=>a.date===b.date&&a.start<b.end&&a.end>b.start;
@@ -83,10 +84,55 @@
             if(lessons.some(other=>row!==other&&overlap(row,other))){row.review=true;row.labels.push('시간 겹침');}
             row.selected=!row.review;
         }
-        return {tags:data.tags,tag,groups,lessons,mode:'month',selectedWeeks:new Set(),...calendar(month,lessons)};
+        return {studentId,month,tags:data.tags,tag,groups,lessons,mode:'month',selectedWeeks:new Set(),...calendar(month,lessons)};
     }
+    // Match the individual student's displayed courses. No weekday, clock time,
+    // subject family, or library default can stand in for a missing condition.
+    const compact=s=>s.normalize('NFKC').replace(/\s+/g,'');
+    function rateKey({subject,teacher,type},minutes){
+        const fields=[compact(subject),compact(teacher).replace(/([가-힣])T$/i,'$1'),
+            compact(type).replace(/^개별$/,'개별정규').replace(/^(\d+)대(\d+)$/,'$1:$2')];
+        if(!minutes||fields.some(s=>!s||/^(미분류|미정|미지정|강사미기재|수업)$/.test(s)))return null;
+        return JSON.stringify([...fields,minutes]);
+    }
+    function previousRates(model,data){
+        const snapshot=P.validateSnapshot(data);
+        if(snapshot.studentId!==model.studentId||snapshot.month!==P.previousMonth(model.month))
+            throw Error('지난달 수업의 학생 또는 월이 일치하지 않습니다.');
+        const byCourse=new Map();
+        for(const row of snapshot.lessons){
+            if(!['regular','late'].includes(row.kind)||row.temporary||row.predicted||P.isMakeupLesson(row)
+                ||row.amount===null||!row.minutes)continue;
+            const course=C.info(compact(row.className));
+            if(row.teacher.trim())course.teacher=row.teacher;
+            const key=rateKey(course,row.minutes);
+            if(!key)continue;
+            // The gateway supplies the total for one displayed session (including
+            // merged segments and any student discount), never an hourly price.
+            if(!byCourse.has(key))byCourse.set(key,new Map());
+            const prices=byCourse.get(key);
+            if(!prices.has(row.amount))prices.set(row.amount,{amount:row.amount,count:0,discounted:false});
+            const item=prices.get(row.amount);
+            item.count++;
+            item.discounted ||= !!row.discountParts?.length;
+        }
+        return model.groups.map(g=>Array.from(byCourse.get(rateKey(g,g.length))?.values()||[])
+            .sort((a,b)=>a.amount-b.amount));
+    }
+    function setPreviousRates(model,prices){
+        model.rateLookupFailed=prices===null;
+        model.groups.forEach((g,i)=>{
+            g.prior=prices?.[i]||[];
+            if(g.rateSource==='manual'||(g.rateSource==='chosen'&&g.prior.some(p=>String(p.amount)===g.rate)))return;
+            const price=g.prior.length===1?g.prior[0]:null;
+            g.rate=price&&validRate(price.amount)?String(price.amount):'';
+            g.rateMode='perClass';
+            g.rateSource=g.rate?'auto':'';
+        });
+    }
+    const validRate=rate=>/^\d{1,9}$/.test(String(rate));
     function charge(g){
-        if(!['perHour','perClass'].includes(g.rateMode)||!/^\d{1,9}$/.test(String(g.rate)))return null;
+        if(!['perHour','perClass'].includes(g.rateMode)||!validRate(g.rate))return null;
         return C.lessonAmount(Number(g.rate),g.length/60,g.rateMode);
     }
     function calculate(model){
@@ -112,10 +158,10 @@
         const issue=model.mode==='week'&&!model.selectedWeeks.size?'선납할 주를 선택하세요. 여러 주를 함께 선택할 수 있습니다.':
             !selected.length?'반영할 수업을 선택하세요.':
             selected.some((row,i)=>i>0&&overlap(row,selected[i-1]))?'시간이 겹치는 수업 중 한 회차만 선택하세요.':
-            missing?`선택한 수업의 단가 ${missing}개를 입력하세요. 금액은 원 단위로 입력해 주세요.`:'';
+            missing?`수업 단가 ${missing}개를 선택하거나 직접 입력하세요. 무료 수업은 0원을 입력하세요.`:'';
         const weeks=[...new Set(selected.map(r=>r.week))];
         return {count:selected.length,days:days.size,minutes,weeks,subtotal:issue?null:subtotal,issue,rows:issue?[]:rows};
     }
-    const api={read,charge,calculate,duration,inPeriod,periodLabel};
+    const api={read,charge,calculate,duration,inPeriod,periodLabel,previousRates,setPreviousRates,validRate};
     if(typeof module==='object')module.exports=api;else root.FeeSynchroCore=api;
 })(globalThis);

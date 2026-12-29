@@ -46,6 +46,14 @@
 .synchro-price,.synchro-lesson{display:flex;align-items:center;gap:8px;border-bottom:1px solid #dfe5e5;padding:10px 0}
 .synchro-price{flex-wrap:wrap}
 .synchro-condition{flex:1 1 230px;align-items:start;flex-direction:column;gap:2px}
+.synchro-rate-source{font-size:12px;font-weight:500;color:#496172}
+.synchro-price[data-source=auto] .synchro-rate-source{color:#17634f}
+.synchro-price[data-missing] .synchro-rate-source{color:#8a4a07;font-weight:700}
+#synchroDialog .synchro-price[data-missing] input{border-color:#be833b;background:#fffbf3}
+.synchro-rate-choices{flex:1 0 100%;display:flex;gap:6px;flex-wrap:wrap}
+.synchro-rate-choices button{padding:6px 10px;min-height:36px;background:#fff;border:1px solid #bdcdd0;color:#25495d;font-weight:500;font-size:13px;border-radius:7px}
+.synchro-rate-choices button:enabled:hover{background:#edf5f3}
+.synchro-rate-choices button[aria-pressed=true]{background:#e1f0ea;color:#15553e;border-color:#74a790;font-weight:700}
 .synchro-amount,#synchroTotals strong{color:#145893;font-weight:700}
 .synchro-lesson{display:grid;grid-template-columns:21px 62px 106px 1fr auto;cursor:pointer;min-height:46px}
 .synchro-lesson:hover{background:#f0f6f6}
@@ -80,6 +88,8 @@
     .synchro-period button{min-height:42px}
     #synchroDialog #synchroStatus{font-size:14px}
     .synchro-condition{flex:1 1 100%;flex-direction:row}
+    .synchro-rate-source{flex:1 0 100%}
+    .synchro-rate-choices button{flex:1 0 auto;max-width:100%;min-height:42px}
     .synchro-price select:first-of-type{width:100%}
     #synchroDialog .synchro-price input:not([type=checkbox]){flex:1}
     .synchro-lesson{grid-template-columns:20px auto 1fr auto;gap:4px}

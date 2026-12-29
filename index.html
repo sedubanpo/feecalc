@@ -4448,7 +4448,7 @@
     <script src="selection-ui.js?v=20261202-shared-selection"></script>
     <script src="month-picker.js?v=20261202-month-picker"></script>
     <link rel="stylesheet" href="calendar-workspace.css?v=20261215-discount">
-    <script src="synchro-month-core.js?v=20261229-student-weeks"></script>
+    <script src="synchro-month-core.js?v=20261229-prior-rates"></script>
     <script src="calendar-workspace.js?v=20261229-student-weeks"></script>
     <script src="temporary-lessons.js?v=20261202-shared-selection"></script>
     <script src="calendar-dialogs.js?v=20261229-student-weeks"></script>
@@ -4467,7 +4467,7 @@
     <script src="forecast-planner.js?v=20261202-shared-selection"></script>
     <script src="notice-record-core.js?v=20261202-planner-records"></script>
     <script src="notice-records.js?v=20261202-planner-records"></script>
-    <link rel="stylesheet" href="synchro-month.css?v=20261229-student-weeks">
+    <link rel="stylesheet" href="synchro-month.css?v=20261229-prior-rates">
     <dialog id="synchroDialog" aria-labelledby="synchroTitle">
         <header>
             <div><h2 id="synchroTitle">싱크로에스 학생 시간표</h2><p id="synchroWho"></p></div>
@@ -4489,7 +4489,7 @@
                 <p id="synchroExceptions"></p>
                 <div id="synchroDetails">
                     <h3>수업별 단가</h3>
-                    <p>등록 단가를 고르거나 직접 입력하세요. 무료 수업은 0원을 입력하세요.</p>
+                    <p id="synchroRatesNote" role="status"></p>
                     <div id="synchroPrices"></div>
                     <div class="synchro-list-head"><h3>날짜별 수업</h3><button class="ui-button" type="button" id="synchroToggle">전체 해제</button></div>
                     <div id="synchroLessons"></div>
@@ -4499,13 +4499,13 @@
         <footer>
             <div class="synchro-summary">
                 <div id="synchroTotals" aria-live="polite"></div>
-                <button type="button" id="synchroFindRate" hidden>단가 입력으로 이동</button>
+                <button type="button" id="synchroFindRate" hidden>미확인 단가로 이동</button>
             </div>
             <p id="synchroHint" role="status"></p>
             <button type="button" id="synchroApply" disabled>선납 계산에 반영</button>
         </footer>
     </dialog>
-    <script src="synchro-month.js?v=20261229-student-weeks"></script>
+    <script src="synchro-month.js?v=20261229-prior-rates"></script>
     <script>
         // All workspace extensions have wrapped the same startup handler by now.
         // Hub authorization doesn't depend on the export library or images.
