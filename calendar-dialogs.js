@@ -95,7 +95,7 @@
         const imported=!!FeeCalendar.synchro();
         el('nextMonthClearSelectedDates').disabled=imported;
         if(imported)el('nextMonthClearSelectedDates').checked=true;
-        if(imported&&!progress)el('nextMonthIntro').textContent='반 구성과 단가는 유지합니다. 싱크로에스에서 가져온 날짜는 비우므로 새 달의 월별 시간표를 다시 불러오세요.';
+        if(imported&&!progress)el('nextMonthIntro').textContent='반 구성과 단가는 유지합니다. 싱크로에스에서 가져온 날짜는 비우므로 새 달의 학생 시간표를 다시 불러오세요.';
         el('nextMonthRows').replaceChildren();el('nextMonthConfirm').disabled=false;
         if(progress){
             if(!progressBound()||!progressVerified||progressLoading){el('nextMonthError').textContent='선택한 학생·월의 최신 인트라넷 수업을 먼저 불러오세요.';el('nextMonthConfirm').disabled=true;}

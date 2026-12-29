@@ -200,6 +200,8 @@
         el('calendarTemplate').innerHTML=rows.map((r,i)=>`<option value="${i}" ${selectedRow===i?'selected':''}>${esc(r.name||'미분류 수업')} · ${r.hours}h · ${r.rateKnown?money(r.rate):'단가 미확인'}</option>`).join('');
         FeeSelectionUI.renderCards(el('calendarTemplateCards'),rows.map((r,i)=>({id:i,...C.info(r.name),hours:r.hours,amount:r.rateKnown?r.rate:null,unit:r.rateMode==='perHour'?'시간당':'회당',source:currentTab==='auto'?'요일 고정 수업':'날짜 선택 수업',selected:selectedRow===i,onSelect:()=>{selectedExtraId=null;selectedRow=i;updateBatch();renderWork();decorateConditions();}})));
         const host=el('workCalendar');host.replaceChildren();
+        const emptyDays=currentTab==='select'&&!synchroMismatch()&&Array.isArray(options.synchro?.emptyDays)
+            ?new Set(options.synchro.emptyDays):new Set();
         for(let i=0;i<C.weekday(month(),1);i++){const b=document.createElement('div');b.className='calendar-day outside';host.append(b);}
         for(let day=1;day<=C.daysInMonth(month());day++){
             const cell=document.createElement('div');cell.className='calendar-day'+(selectedDays.has(day)?' selected-date':'');
@@ -208,6 +210,9 @@
             const head=document.createElement('div');head.className='calendar-day-head';const title=document.createElement('button');title.type='button';title.textContent=day;title.setAttribute('aria-label',`${day}일 수업 내역`);title.onclick=()=>{detailDay=day;renderDay(lessons);};head.append(title);
             if(currentTab==='progress'){const add=document.createElement('button');add.type='button';add.className='calendar-add-lesson';add.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';add.setAttribute('aria-label',`${day}일 임시 수업 추가`);add.onclick=()=>window.TemporaryLessons?.open(day);head.append(add);}
             if(editable){const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=selectedDays.has(day);box.setAttribute('aria-label',`${day}일 날짜 선택`);box.onchange=()=>{selectedExtraId=null;if(box.checked)selectedDays.add(day);else selectedDays.delete(day);cell.classList.toggle('selected-date',box.checked);updateDiff();};label.append(box);head.append(label);}cell.append(head);if(excludedDates.has(day))cell.insertAdjacentHTML('beforeend','<span class="global-holiday">전체 휴강</span>');
+            if(emptyDays.has(day)&&!excludedDates.has(day)&&!lessons.some(r=>r.day===day)){
+                const note=document.createElement('span');note.className='synchro-empty';note.textContent='수업 없음';cell.append(note);
+            }
             for(const r of lessons.filter(r=>r.day===day&&(selectedSubject==='전체'||r.subject===selectedSubject))){const b=document.createElement('button');b.type='button';b.dataset.lessonId=r.id;b.className=`calendar-event ${getSubjectColorClass(r.subject,false,false)}${r.row===selectedRow&&editable?' active-condition':''}${r.id===selectedLessonId?' selected-lesson':''}`;b.setAttribute('aria-pressed',String(r.id===selectedLessonId));b.innerHTML=`<strong>${subjectIcon(r.subject)}${esc(r.subject)}${r.teacher?' · '+esc(r.teacher):''}</strong><span>${esc(r.start&&r.end?`${r.start}–${r.end}`:r.hours+'시간')}${r.status==='예정'?'':' · '+esc(r.status)}</span>${currentTab==='timetable'?'':`<small class="${tone(r.amount)}">${signed(r.amount)}</small>${discountNote(r)}`}`;b.onclick=()=>{selectedLessonId=r.id;detailDay=day;if(editable){selectedExtraId=null;selectedRow=r.row;updateBatch();}renderWork();if(editable||currentTab==='progress')window.CalendarLessonEditor?.open(r.id);};cell.append(b);}host.append(cell);
         }
         el('calendarWorkspace').querySelector('.calendar-help').textContent=currentTab==='progress'?'날짜의 빈 공간이나 + 버튼을 누르면 임시 수업을 추가합니다. 수업을 누르면 해당 회차를 수정하거나 삭제합니다.':'날짜의 체크 상자는 여러 날짜 선택, 날짜 제목은 당일 내역 확인입니다. 수업을 누르면 해당 회차를 수정하거나 삭제합니다.';
@@ -366,11 +371,14 @@
         if(draftMonth&&draftMonth!==month()){draftMonth=month();resetAndUpdate();}draftMonth=month();
         if(sourceContext&&sourceContext!==matchedStudent()?.id+'|'+month()){sourceContext='';sourceSnapshot=null;candidateResult=null;candidateGroups=[];fetchToken++;el('sourceCandidates').hidden=true;el('sourceStatus').textContent='학생·월이 바뀌어 지난달 수업을 다시 확인합니다.';el('loadSource').disabled=false;}
         const imported=currentTab==='select'&&options.synchro;
+        el('synchroEntry').hidden=!!imported||!['auto','select','manual','first','guide'].includes(currentTab);
         el('synchroSource').hidden=!imported;
         if(imported){
+            const period=FeeSynchroCore.periodLabel(imported);
+            el('synchroOrigin').textContent='싱크로에스 '+period;
             el('synchroLabel').textContent=`${imported.month} · ${imported.tagName} · 출결 반영 전${synchroMismatch()?' · 학생 또는 월이 바뀌었습니다. 다시 불러오세요.':''}`;
             el('synchroFunds').hidden=synchroMismatch()||!!window.FeeFinancialAuto?.ready();
-            el('receiptContext').textContent='월별 시간표 기준 · 출결 반영 전 예상 금액';
+            el('receiptContext').textContent=period+' 기준 · 출결 반영 전 예상 선납액';
         }
         el('receiptContext').hidden=!imported&&(currentTab!=='progress'||!el('receiptContext').textContent);
         const lessons=activeLessons(),editable=['auto','select'].includes(currentTab),notice=view==='notice';
@@ -799,8 +807,8 @@
     }
     function lessonIssue(lessons){
         if(currentTab==='select'&&options.synchro){
-            if(synchroMismatch())return '학생·월이 달라졌습니다. 선택한 학생의 월별 시간표를 다시 불러오세요.';
-            if(!window.FeeFinancialAuto?.ready())return '월별 시간표에서 이월·초과금과 데스크 수납을 다시 확인해 주세요.';
+            if(synchroMismatch())return '학생·월이 달라졌습니다. 선택한 학생의 시간표를 다시 불러오세요.';
+            if(!window.FeeFinancialAuto?.ready())return '학생 시간표에서 잔액·수납을 다시 확인해 주세요.';
         }
         if(['auto','select','history'].includes(currentTab)&&(lessons||activeLessons()).some(r=>r.amount===null))
             return '금액이 미확인인 수업이 있습니다. 단가와 수업 시간을 확인해 주세요. 무료 수업은 0원을 입력하세요.';

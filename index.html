@@ -416,6 +416,20 @@
                     <input type="hidden" id="targetYear" onchange="resetAndUpdate()">
                     <input type="hidden" id="targetMonth" onchange="resetAndUpdate()">
                     <div id="calculationMonthPicker"></div>
+                    <div id="synchroEntry" hidden>
+                        <button type="button" id="synchroOpen" class="ui-button" aria-haspopup="dialog" aria-controls="synchroDialog" aria-describedby="synchroEntryHelp">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
+                            싱크로에스 시간표 가져오기
+                        </button>
+                        <p id="synchroEntryHelp" class="ui-help">선납할 한 달 또는 원하는 주를 선택할 수 있습니다.</p>
+                    </div>
+                    <section id="synchroSource" hidden aria-label="싱크로에스 학생 시간표 출처">
+                        <strong id="synchroOrigin">싱크로에스 학생 시간표</strong>
+                        <p id="synchroLabel"></p>
+                        <button type="button" id="synchroReload" class="ui-button">시간표 다시 불러오기</button>
+                        <button type="button" id="synchroFunds" class="ui-button" hidden>잔액·수납 다시 확인</button>
+                        <p role="status" id="synchroFundsStatus"></p>
+                    </section>
                     <div>
                         <label for="discountRate" class="block text-xs font-bold text-gray-500 mb-1">퍼센트 할인 (%)</label>
                         <div class="flex items-center gap-2">
@@ -540,7 +554,7 @@
                     <button onclick="switchTab('history')" id="btn-history" class="flex-1 py-3 text-[11px] font-bold text-center border-b-2 border-transparent text-green-600 hover:text-green-700 bg-green-50 min-w-[60px]">이력확인</button>
                     <button onclick="switchTab('ai')" id="btn-ai" class="flex-1 py-3 text-[11px] font-bold text-center border-b-2 border-transparent text-indigo-600 hover:text-indigo-700 bg-indigo-50 min-w-[60px]">AI예측</button>
                     <button onclick="switchTab('payment')" id="btn-payment" class="flex-1 py-3 text-[11px] font-bold text-center border-b-2 border-transparent text-purple-600 hover:text-purple-700 bg-purple-50 min-w-[60px]">납부/차액</button>
-                    <button type="button" id="btn-synchro" aria-haspopup="dialog" aria-controls="synchroDialog" class="top-tab-button" hidden>월별 시간표</button>
+                    <button type="button" id="btn-synchro" aria-haspopup="dialog" aria-controls="synchroDialog" class="top-tab-button" hidden>학생 시간표</button>
                 </div>
                 <div id="tabHelpBubble" class="mx-4 mt-3 mb-1 text-[11px] text-gray-600 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
                     탭 기능 안내
@@ -548,13 +562,6 @@
                 <div class="editor-body p-4 bg-gray-50 h-[540px] overflow-y-auto custom-scroll">
                     <div id="tab-auto" class="hidden"><div id="autoList" class="space-y-3"></div><button onclick="addAutoRow()" class="mt-4 w-full py-3 border-2 border-dashed border-gray-300 text-gray-400 text-xs font-bold rounded hover:border-[#004094] hover:text-[#004094]">+ 과목 추가</button></div>
                     <div id="tab-select" class="hidden">
-                        <section id="synchroSource" hidden aria-label="월별 시간표 출처">
-                            <strong>싱크로에스 월별 시간표</strong>
-                            <p id="synchroLabel"></p>
-                            <button type="button" id="synchroReload" class="ui-button">시간표 다시 불러오기</button>
-                            <button type="button" id="synchroFunds" class="ui-button" hidden>잔액·수납 다시 확인</button>
-                            <p role="status" id="synchroFundsStatus"></p>
-                        </section>
                         <div class="mb-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
@@ -1948,12 +1955,14 @@
             if(currentTab === 'history' || currentTab === 'payment') return;
             const name = document.getElementById('studentName').value || '학생명';
             const month = document.getElementById('targetMonth').value;
+            const schedule = currentTab === 'select' && window.FeeCalendar?.synchro();
+            const intro = schedule ? `${FeeSynchroCore.periodLabel(schedule)} 기준으로 계산한 출결 반영 전 예상 선납액입니다.` : '';
             const discountInfo = getPercentDiscountInfo(totalAmount);
             const primaryTotal = FeeNoticeTotals.adjustedTotal(discountInfo, adjustment);
             const discountLine = getDiscountMessageLine(discountInfo);
             if (collectSiblingRows().length) {
                 document.getElementById('generatedTextArea').value = buildCombinedInfoMessage(name, primaryTotal, month, adjustment, {
-                    intro: currentTab === 'select' && window.FeeCalendar?.synchro() ? '월별 시간표를 기준으로 계산한 출결 반영 전 예상 금액입니다.' : '',
+                    intro,
                     discountLine,
                     adjustmentItems: collectAdjustmentItems()
                 });
@@ -1965,7 +1974,7 @@
                 `${name} 학생의 ${month}월 수강료를 안내드립니다.`,
                 ''
             ];
-            if (currentTab === 'select' && window.FeeCalendar?.synchro()) lines.push('월별 시간표를 기준으로 계산한 출결 반영 전 예상 금액입니다.', '');
+            if (intro) lines.push(intro, '');
             const adjustments = buildAdjustmentMessageLines();
             if (adjustments.length || discountLine) {
                 lines.push(`수강료 소계: ${totalAmount.toLocaleString('ko-KR')}원`);
@@ -4439,9 +4448,10 @@
     <script src="selection-ui.js?v=20261202-shared-selection"></script>
     <script src="month-picker.js?v=20261202-month-picker"></script>
     <link rel="stylesheet" href="calendar-workspace.css?v=20261215-discount">
-    <script src="calendar-workspace.js?v=20261226-receipt-campus"></script>
+    <script src="synchro-month-core.js?v=20261229-student-weeks"></script>
+    <script src="calendar-workspace.js?v=20261229-student-weeks"></script>
     <script src="temporary-lessons.js?v=20261202-shared-selection"></script>
-    <script src="calendar-dialogs.js?v=20261214-synchro"></script>
+    <script src="calendar-dialogs.js?v=20261229-student-weeks"></script>
     <link rel="stylesheet" href="financial-sources.css?v=20261226-receipt-campus">
     <script src="financial-sources.js?v=20261226-receipt-review"></script>
     <script src="progress-actions.js?v=20261215-discount"></script>
@@ -4457,10 +4467,10 @@
     <script src="forecast-planner.js?v=20261202-shared-selection"></script>
     <script src="notice-record-core.js?v=20261202-planner-records"></script>
     <script src="notice-records.js?v=20261202-planner-records"></script>
-    <link rel="stylesheet" href="synchro-month.css?v=20261214-synchro">
+    <link rel="stylesheet" href="synchro-month.css?v=20261229-student-weeks">
     <dialog id="synchroDialog" aria-labelledby="synchroTitle">
         <header>
-            <div><h2 id="synchroTitle">싱크로에스 월별 시간표</h2><p id="synchroWho"></p></div>
+            <div><h2 id="synchroTitle">싱크로에스 학생 시간표</h2><p id="synchroWho"></p></div>
             <button type="button" id="synchroCancel" class="ui-button" autofocus>닫기</button>
         </header>
         <div class="synchro-content">
@@ -4470,22 +4480,32 @@
             </div>
             <p role="status" id="synchroStatus"></p>
             <div id="synchroReview" hidden>
-                <p>변경된 시간과 일회성 수업을 포함합니다. 수업 불가 시간은 제외하며, 결석·충돌 표시는 직접 선택해야 합니다.</p>
-                <h3>수업별 단가</h3>
-                <p>같은 과목·강사·유형·수업 시간에 한 번씩 입력하세요. 무료 수업은 0원을 입력하세요.</p>
-                <div id="synchroPrices"></div>
-                <div class="synchro-list-head"><h3>날짜별 수업</h3><button class="ui-button" type="button" id="synchroToggle">전체 해제</button></div>
-                <div id="synchroLessons"></div>
+                <div class="synchro-period" role="group" aria-label="선납할 기간">
+                    <button type="button" id="synchroMonth" aria-pressed="true" aria-controls="synchroCalendar">월간 시간표</button>
+                    <button type="button" id="synchroWeek" aria-pressed="false" aria-controls="synchroCalendar">주간 시간표</button>
+                </div>
+                <p id="synchroPeriodHelp"></p>
+                <div id="synchroCalendar" role="group" aria-label="주차별 수업일" aria-describedby="synchroPeriodHelp"></div>
+                <p id="synchroExceptions"></p>
+                <div id="synchroDetails">
+                    <h3>수업별 단가</h3>
+                    <p>등록 단가를 고르거나 직접 입력하세요. 무료 수업은 0원을 입력하세요.</p>
+                    <div id="synchroPrices"></div>
+                    <div class="synchro-list-head"><h3>날짜별 수업</h3><button class="ui-button" type="button" id="synchroToggle">전체 해제</button></div>
+                    <div id="synchroLessons"></div>
+                </div>
             </div>
         </div>
         <footer>
-            <div id="synchroTotals" aria-live="polite"></div>
+            <div class="synchro-summary">
+                <div id="synchroTotals" aria-live="polite"></div>
+                <button type="button" id="synchroFindRate" hidden>단가 입력으로 이동</button>
+            </div>
             <p id="synchroHint" role="status"></p>
-            <button type="button" id="synchroApply" disabled>선택형 계산에 반영</button>
+            <button type="button" id="synchroApply" disabled>선납 계산에 반영</button>
         </footer>
     </dialog>
-    <script src="synchro-month-core.js?v=20261214-synchro"></script>
-    <script src="synchro-month.js?v=20261226-receipt-campus"></script>
+    <script src="synchro-month.js?v=20261229-student-weeks"></script>
     <script>
         // All workspace extensions have wrapped the same startup handler by now.
         // Hub authorization doesn't depend on the export library or images.

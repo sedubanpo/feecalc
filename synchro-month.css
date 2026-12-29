@@ -1,21 +1,44 @@
 #tabNavRow:has(#btn-synchro:not([hidden])){display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:3px}
 #tabNavRow:has(#btn-synchro:not([hidden])) button{min-width:0;padding-inline:3px!important;white-space:nowrap}
 #tabNavRow #btn-synchro{font-weight:700}
-#synchroDialog{margin:auto;width:min(760px,calc(100vw - 28px));max-width:none;max-height:min(850px,92dvh);padding:0;color:#17344b;background:#fffefa;border:1px solid #cfdad9;border-radius:16px;box-shadow:0 18px 75px #102e4633;font:14px/1.55 "Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden}
+#controlColumn #synchroOpen{display:flex;width:100%;align-items:center;justify-content:center;gap:8px;padding:10px 8px;background:#e3eeeb;border-color:#bfd2ce;color:#173e51;font-size:14px;font-weight:700;min-height:44px}
+#controlColumn #synchroOpen:hover{background:#d8e8e4}
+#synchroEntryHelp{margin:5px 0 0;word-break:keep-all;font-size:12px;line-height:1.6;color:#496172}
+.synchro-empty{display:block;color:#596f7b;font-size:12px;word-break:keep-all;text-align:center;margin-top:8px}
+#synchroDialog{margin:auto;width:min(760px,calc(100vw - 28px));max-width:none;max-height:min(850px,92dvh);padding:0;color:#17344b;background:#fffefa;border:1px solid #cfdad9;border-radius:16px;box-shadow:0 12px 32px #102e4633;font:14px/1.55 "Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden}
 #synchroDialog[open]{display:flex;flex-direction:column}
 #synchroDialog::backdrop{background:rgb(14 37 55/.46)}
 #synchroDialog header,.synchro-toolbar,.synchro-list-head,#synchroTotals,.synchro-condition{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 #synchroDialog header,#synchroDialog footer{position:static;flex:none;padding:18px 24px;background:#fffefa}
 #synchroDialog header{border-bottom:1px solid #dce4e4}
 #synchroDialog header>div{flex:1}
-#synchroDialog h2{font-size:21px;line-height:1.35;font-weight:800;letter-spacing:-.035em}
-#synchroDialog h3{font-weight:750;font-size:16px}
-#synchroReview>h3,.synchro-list-head{margin-top:22px}
+#synchroDialog h2{font-size:21px;line-height:1.35;font-weight:700;letter-spacing:-.035em}
+#synchroDialog h3{font-weight:700;font-size:16px}
+#synchroDetails>h3,.synchro-list-head{margin-top:22px}
 #synchroDialog p,#synchroSource p{font-size:13px;line-height:1.6;color:#496172;margin:4px 0}
 #synchroDialog .synchro-content{padding:18px 24px;overflow:auto;overscroll-behavior:contain;min-height:0}
 #synchroDialog .synchro-toolbar label{display:flex;align-items:center;gap:10px;flex:1;font-weight:600}
 #synchroDialog #synchroTag{min-width:85px;max-width:240px;flex:1}
 #synchroDialog #synchroStatus{font-weight:700;color:#174e75;margin:15px 0 4px;font-size:15px}
+.synchro-period{display:flex;gap:4px;background:#edf2f1;padding:4px;border-radius:9px;margin:14px 0 8px}
+.synchro-period button{flex:1;min-height:38px;border:1px solid transparent;border-radius:6px;font-weight:500;color:#425b69}
+.synchro-period button:hover{background:#f7faf9}
+.synchro-period button[aria-pressed=true]{background:#fffefa;border-color:#c4d5d3;color:#153f55;font-weight:700;box-shadow:0 2px 4px #17344b0c}
+#synchroCalendar{margin-top:10px}
+.synchro-week-head,.synchro-week-row{display:grid;grid-template-columns:66px repeat(7,minmax(0,1fr)) 144px;align-items:center;text-align:center;gap:4px}
+.synchro-week-head{color:#536977;font-weight:500;font-size:12px;padding-block:4px}
+.synchro-week-row{min-height:42px;border-bottom:1px solid #dfe7e6;padding-block:4px}
+.synchro-week-title{display:flex;justify-content:center;gap:6px;align-items:center}
+.synchro-week-count{font-size:13px;color:#365564;font-weight:500}
+#synchroCalendar[data-mode=week] .synchro-week-row:not(:has(:disabled)){cursor:pointer}
+#synchroCalendar[data-mode=week] .synchro-week-row:not(:has(:disabled)):hover{background:#eef5f4}
+#synchroCalendar[data-mode=week] .synchro-week-row.included{background:#e4f0ed}
+#synchroCalendar[data-mode=week] .synchro-week-row{min-height:44px}
+.synchro-date{justify-self:center;width:min(100%,34px);line-height:28px;border-radius:5px;font-size:13px}
+.synchro-date.no-class{color:#526777}
+.synchro-date.class-date{background:#deebf4;color:#154566;font-weight:700}
+.synchro-date.review-date{background:#fbebcf;color:#82410c;font-weight:700}
+#synchroDialog #synchroExceptions{color:#82410c;margin-top:8px}
 #synchroDialog input:not([type=checkbox]),#synchroDialog select{min-width:0;color:#163750;background-color:white;border:1px solid #b9c9ce;border-radius:7px;padding:6px 8px;height:38px;font-size:14px}
 #synchroDialog :is(button,input,select):focus-visible{outline:2px solid #206da4;outline-offset:2px}
 #synchroDialog input:not([type=checkbox]){text-align:right;width:110px}
@@ -30,12 +53,17 @@
 .synchro-lesson.needs-review small{color:#894506}
 .synchro-lesson:has(:not(:checked)[type=checkbox]) .synchro-amount{color:#697782;font-weight:500}
 #synchroDialog footer{border-top:1px solid #cedbdc;background:#f5f8f7}
-#synchroTotals{font-weight:600}
+.synchro-summary{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+#synchroTotals{flex:1 1 auto;font-weight:500}
+#synchroTotals strong:empty{display:none}
+#synchroFindRate{color:#204c73;font-weight:700;font-size:13px;min-height:32px;text-decoration:underline;text-underline-offset:4px}
+#synchroFindRate:hover{color:#175a8c}
+#synchroPrices input::placeholder{color:#526777}
 #synchroTotals strong{font-size:18px}
 #synchroApply{width:100%;background:#234d69;color:white;font-weight:700;margin-top:8px;border-radius:8px;min-height:44px}
-#synchroDialog button:disabled{opacity:.55;cursor:default}
+#synchroDialog button:disabled{opacity:.65;cursor:not-allowed}
 #synchroDialog:has(#synchroReview[hidden]) footer{display:none}
-#synchroSource{margin-bottom:16px;font-size:14px}
+#synchroSource{margin-bottom:16px;font-size:14px;overflow-wrap:anywhere}
 #synchroSource button{margin:4px 0}
 @media(max-width:640px){
     #synchroDialog{width:calc(100vw - 12px);max-height:96dvh;font-size:13px}
@@ -44,6 +72,13 @@
     #synchroDialog input:not([type=checkbox]),#synchroDialog select{font-size:16px}
     #synchroDialog .synchro-toolbar label{display:grid;gap:4px;grid-template-columns:minmax(0,1fr)}
     #synchroDialog .synchro-toolbar{align-items:end}
+    .synchro-week-head,.synchro-week-row{grid-template-columns:54px repeat(7,minmax(0,1fr));gap:2px}
+    .synchro-week-head span:last-child{display:none}
+    .synchro-week-count{grid-column:2/-1;text-align:right;padding-right:4px;font-size:12px}
+    .synchro-week-title{gap:4px}
+    .synchro-date{max-width:29px}
+    .synchro-period button{min-height:42px}
+    #synchroDialog #synchroStatus{font-size:14px}
     .synchro-condition{flex:1 1 100%;flex-direction:row}
     .synchro-price select:first-of-type{width:100%}
     #synchroDialog .synchro-price input:not([type=checkbox]){flex:1}
@@ -51,5 +86,6 @@
     .synchro-detail{grid-column:2/-1;grid-row:2}
     .synchro-lesson .synchro-amount{grid-column:4;grid-row:1}
     #synchroTotals{gap:4px}
+    #synchroFindRate{min-height:40px}
     #synchroTotals strong{font-size:16px}
 }
