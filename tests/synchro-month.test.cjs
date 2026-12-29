@@ -3,6 +3,59 @@ const S=require('../synchro-month-core.js'),C=require('../calendar-core.js');
 const ctx={studentId:'qa',month:'2026-12'},tag={id:'dec',name:'26년-12월'};
 const lesson=(n,start,end,fields={})=>({date:'2026-12-'+String(n).padStart(2,'0'),subject:'수학',teacher:'예시',type:'개별정규',source:'recurring',start,end,...fields});
 const data=lessons=>({...ctx,tag,tags:[tag],lessons});
+const prior=(amount,patch={})=>({className:'수학-개별(예시T)-2h',teacher:'예시T',date:'2026-11-04',kind:'regular',
+  minutes:120,start:'17:00',end:'19:00',amount,...patch});
+const history=(...rows)=>({studentId:ctx.studentId,month:'2026-11',lessons:rows.map((r,i)=>({...r,id:'p'+i}))});
+test('only matching subject, teacher, type and exact billed minutes set the per-session price',()=>{
+ const model=S.read(data([lesson(1,'10:00','12:00'),lesson(3,'14:00','16:00')]),ctx);
+ const snapshot=history(prior(62500),prior(62500,{date:'2026-11-12',className:'수학 - 개별 정규 - 예시T',teacher:''}),
+   prior(70000,{className:'수학Ⅰ-개별-예시'}),prior(45000,{teacher:'다른강사'}),prior(175000,{className:'수학-1:1(예시)'}),
+   prior(87500,{minutes:180}),prior(50000,{minutes:119}),prior(50000,{className:'수학'}),prior(null));
+ const before=JSON.stringify(snapshot);
+ S.setPreviousRates(model,S.previousRates(model,snapshot));
+ assert.deepEqual(model.groups[0].prior,[{amount:62500,count:2,discounted:false}]);
+ assert.equal(model.groups[0].rateSource,'auto');
+ const result=S.calculate(model);
+ assert.equal(result.subtotal,125000);assert.equal(result.rows[0].rateMode,'perClass');
+ assert.equal(JSON.stringify(snapshot),before);
+ for(const invalid of [{studentId:'other'},{month:'2026-12',lessons:[]},{month:'2026-10',lessons:[]},
+   {lessons:[{...snapshot.lessons[0],date:'2026-12-01'}]}]){
+   assert.throws(()=>S.previousRates(model,{...snapshot,...invalid}));
+ }
+});
+test('separate prices stay unresolved even with a clear majority, and explicit overrides survive a refresh',()=>{
+ const m=S.read(data([lesson(1,'10:00','12:00')]),ctx);
+ const set=(...records)=>S.setPreviousRates(m,S.previousRates(m,history(...records)));
+ set(prior(88000));assert.equal(S.calculate(m).subtotal,88000);
+ set(prior(90000),prior(88000),prior(88000));
+ assert.deepEqual(m.groups[0].prior.map(p=>[p.amount,p.count]),[[88000,2],[90000,1]]);
+ assert.equal(m.groups[0].rate,'');assert.equal(S.calculate(m).subtotal,null);
+ Object.assign(m.groups[0],{rate:'88000',rateSource:'chosen'});
+ set(prior(88000),prior(87000));assert.equal(S.calculate(m).subtotal,88000);
+ set(prior(82000),prior(87000));assert.equal(S.calculate(m).subtotal,null);
+ Object.assign(m.groups[0],{rate:'30750',rateMode:'perHour',rateSource:'manual'});
+ set(prior(77000));assert.equal(S.calculate(m).subtotal,61500);
+ S.setPreviousRates(m,null);assert.equal(S.calculate(m).subtotal,61500);
+});
+test('free, makeup, cancelled, provisional and missing charges are not ordinary rates',()=>{
+ const m=S.read(data([lesson(1,'10:00','12:00')]),ctx);
+ const rows=['free','absence','cancel','cancelMakeup','absenceMakeup','lateMakeup'].map(kind=>prior(0,{kind}));
+ S.setPreviousRates(m,S.previousRates(m,history(...rows,prior(null),prior(44000,{predicted:true}),
+   prior(47000,{temporary:true}),prior(55000,{className:'수학-개별(예시)-보충'}))));
+ assert.equal(S.calculate(m).subtotal,null);
+ for(const amount of [0,87500,87500.5]){
+   S.setPreviousRates(m,S.previousRates(m,history(prior(amount,{kind:'late'}))));
+   assert.equal(S.calculate(m).subtotal,Number.isInteger(amount)?amount:null);
+ }
+ S.setPreviousRates(m,null);assert.equal(S.calculate(m).subtotal,null);
+});
+test('one merged and discounted meeting supplies one actual rate even on a different weekday',()=>{
+ const m=S.read(data([lesson(1,'14:30','16:00',{type:'1:1'})]),ctx);
+ const patch={className:'수학-1대1-예시',minutes:90,discountParts:[{base:90000,amount:81000,percent:10,special:false}],
+   segments:[prior(45000,{id:'a',minutes:50}),prior(36000,{id:'b',minutes:40})].map(r=>({...r,className:'수학-1대1-예시'}))};
+ S.setPreviousRates(m,S.previousRates(m,history(prior(81000,patch))));
+ assert.equal(S.calculate(m).subtotal,81000);assert.equal(m.groups[0].prior[0].discounted,true);
+});
 test('scope, tags, dates, types and availability cannot leak into lesson rows',()=>{
  const x=data([lesson(1,'09:00','11:00')]);
  const jan={id:'jan',name:'#27년-1월'};

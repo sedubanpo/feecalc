@@ -42,9 +42,28 @@ function mockGateway(onState){
    if(window.other)return {...result,studentId:'other'};
    return result;
   },
-  rpc:async(rpc,p)=>{
+  rpc:async(rpc,p,options={})=>{
    if(rpc==='feecalc_students')return{data:[{id:'qa',name:'예시원',school:'검증중',grade:'2'},{id:'other',name:'예시준'}]};
-   if(rpc==='feecalc_progress')return{data:{studentId:p.p_student_id,month:p.p_month,lessons:[]}};
+   if(rpc==='feecalc_progress'){
+    const data={studentId:p.p_student_id,month:p.p_month,lessons:[]};
+    if(!window.priceCase||p.p_month!=='2026-12'||p.p_student_id!=='qa')return{data};
+    (window.priceLog??=[]).push([p.p_student_id,p.p_month,!!options.fresh]);
+    if(window.priceCase==='denied')return{error:{message:'권한 없음'}};
+    if(window.priceCase==='other')data.studentId='other';
+    if(window.priceCase==='wait')await new Promise(resolve=>window.resumePrice=resolve);
+    const mixed=window.priceCase==='mixed';
+    const price=(subject,minutes,amount,teacher='예시T')=>{
+      const type=['영어','국어'].includes(subject)?'1:1':'개별';
+      const id='p'+data.lessons.length;
+      data.lessons.push({id,subject,className:subject+'-'+type+'('+teacher+')',teacher,kind:'regular',
+        minutes,date:'2026-12-0'+(data.lessons.length+1),amount,start:'15:00',end:minutes===120?'17:00':'18:00'});
+    };
+    price('수학',180,100000);price('수학',180,100000);price('수학',120,62500);
+    price('과학',180,100000);if(mixed)price('과학',180,90000);
+    price('영어',120,100000);price('국어',120,100000,mixed?'다른강사':'예시');
+    price('사문',180,window.priceCase==='changed'?95000:100000);
+    return{data};
+   }
    if(['feecalc_desk_payments','feecalc_intranet_opening'].includes(rpc)){
     (window.fundsLog??=[]).push([rpc,p.p_student_id,p.p_month]);
     if(window.failDesk&&rpc==='feecalc_desk_payments')return{error:{message:'데스크 조회 실패'}};
@@ -156,6 +175,73 @@ function mockGateway(onState){
  await page.click('#undoCalendar');
  assert.deepEqual(await page.evaluate(()=>[FeeCalendar.synchro().weeks,FeeCalendar.activeLessons().length]),[[2,4],12]);
  console.log('PASS next year via calculator, 24 lessons / 64h / 16 days, blank week, multiple weeks, mobile, 10% discount, monthly adjustments once, notice and undo');
+ const rates=page.locator('#synchroPrices'),priceRow=name=>rates.locator('.synchro-price').filter({hasText:name});
+ const reloadRates=async(priceCase,button='#synchroQuery')=>{
+    await page.evaluate(mode=>window.priceCase=mode,priceCase);
+    await page.click(button);
+    await page.waitForSelector('#synchroPrices input');
+ };
+ await reloadRates('mixed','#synchroReload');
+ assert.match(await page.innerText('#synchroRatesNote'),/2026년 12월.*자동 반영 3개.*확인 필요 2개/);
+ assert.equal(await priceRow('수학').locator('input').inputValue(),'100,000');
+ assert.match(await priceRow('수학').innerText(),/지난달 2회/);
+ assert.equal(await priceRow('과학').locator('input').inputValue(),'');
+ assert.equal(await priceRow('국어').locator('input').inputValue(),'');
+ assert.equal(await page.isDisabled('#synchroApply'),true);
+ await page.click('#synchroFindRate');
+ assert.equal(await priceRow('과학').locator('button:focus').count(),1);
+ await shot('prior-rates');
+ await page.setViewportSize({width:375,height:812});
+ await page.locator('#synchroRatesNote').evaluate(n=>n.scrollIntoView({block:'start'}));await shot('prior-rates-mobile');
+ assert.equal(await page.locator('.synchro-content').evaluate(n=>n.scrollWidth-n.clientWidth),0);
+ await priceRow('과학').getByRole('button',{name:'100,000원 · 1회'}).click();
+ await page.click('#synchroFindRate');
+ assert.equal(await priceRow('국어').locator('input:focus').count(),1);
+ await priceRow('국어').locator('input').fill('96000');
+ await page.setViewportSize({width:1440,height:1000});
+ await reloadRates('mixed');
+ assert.match(await page.innerText('#synchroTotals'),/1,192,000원/);
+ assert.equal(await priceRow('과학').locator('[aria-pressed=true]').count(),1);
+ await page.click('#synchroCancel');
+ for(const mode of ['other','denied']){
+    await reloadRates(mode,'#synchroReload');
+    assert.match(await page.innerText('#synchroRatesNote'),/확인할 수 없습니다/);
+    assert.equal(await rates.locator('[data-missing]').count(),5);
+    assert.equal(await page.isDisabled('#synchroApply'),true);
+    await page.click('#synchroCancel');
+ }
+ await reloadRates('all','#synchroReload');
+ assert.equal(await rates.locator('[data-source=auto]').count(),5);
+ assert.equal(await page.isEnabled('#synchroApply'),true);
+ assert.match(await page.innerText('#synchroTotals'),/1,200,000원/);
+ await priceRow('수학').locator('select').last().selectOption('perHour');
+ assert.equal(await priceRow('수학').locator('input').inputValue(),'');
+ assert.equal(await page.isDisabled('#synchroApply'),true);
+ await page.click('#synchroCancel');await reloadRates('all','#synchroReload');
+ await page.click('#synchroMonth');
+ assert.match(await page.innerText('#synchroTotals'),/2,400,000원/);
+ const reads=await page.evaluate(()=>window.fundsLog.length);
+ await page.evaluate(()=>window.priceCase='changed');
+ await page.click('#synchroApply');
+ await page.waitForFunction(()=>document.getElementById('synchroHint').innerText.includes('지난달 단가가 바뀌'));
+ assert.equal(await page.evaluate(()=>window.fundsLog.length),reads);
+ assert.equal(await page.evaluate(()=>FeeCalendar.activeLessons().length),12);
+ assert.equal(await priceRow('사문').locator('input').inputValue(),'95,000');
+ assert.match(await page.innerText('#synchroTotals'),/2,380,000원/);
+ await commit();
+ assert.ok(await page.evaluate(()=>priceLog.some(r=>r[0]==='qa'&&r[1]==='2026-12'&&r[2])));
+ assert.equal(await page.evaluate(()=>FeeCalendar.activeLessons().reduce((total,r)=>total+r.amount,0)),2380000);
+ await reloadRates('all','#synchroReload');
+ await page.evaluate(()=>window.priceCase='denied');await page.click('#synchroApply');
+ await page.waitForFunction(()=>document.getElementById('synchroHint').innerText.includes('다시 확인하지 못했습니다'));
+ assert.equal(await rates.locator('[data-missing]').count(),5);
+ assert.equal(await page.evaluate(()=>FeeCalendar.activeLessons().reduce((total,r)=>total+r.amount,0)),2380000);
+ await page.click('#synchroCancel');
+ await page.evaluate(()=>window.priceCase='wait');await page.click('#synchroReload');
+ await page.waitForFunction(()=>!!window.resumePrice);await page.click('#synchroCancel');
+ await page.evaluate(()=>{window.priceCase=null;window.resumePrice();});
+ assert.equal(await page.locator('#synchroPrices input').count(),0);
+ console.log('PASS previous month exact rates, competing choices, manual edit, mobile, year boundary, failed/rejected reads, fresh price check and stale response');
  await page.evaluate(()=>{
    applyCalculatorState({version:8,currentTab:'payment',studentId:'qa',studentName:'예시원',targetYear:2026,targetMonth:12,
      adjustmentItems:[{label:'조정',amount:3000,kind:'other'}],
