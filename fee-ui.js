@@ -10,6 +10,12 @@ function matchedStudent() {
     return registryState === 'ready' && !studentNameComposing ? studentRegistry.find(s => s.id === matchedStudentId && normalizeName(s.name) === normalizeName(getCurrentStudentName())) || null : null;
 }
 function beginStudentNameComposition() { studentNameComposing = true; memoWidgetToken++; clearTimeout(memoWidgetTimer); renderStudentMemoWidget('', []); updateServerSaveModeUi(); }
+// Composition events must be registered as DOM listeners in Chrome.
+document.getElementById('studentName').addEventListener('compositionstart',beginStudentNameComposition);
+document.getElementById('studentName').addEventListener('compositionend',()=>{
+    studentNameComposing=false;
+    handleStudentNameInput();
+});
 function syncStudentMatch(showOptions = true) {
     const name = normalizeName(getCurrentStudentName());
     const exact = studentRegistry.filter(s => normalizeName(s.name) === name);
@@ -58,8 +64,14 @@ handleStaffAuthState = async function(event) {
 const originalSaveMode = updateServerSaveModeUi;
 updateServerSaveModeUi = function() {
     originalSaveMode();
+    const loaded=currentLoadedRecordId&&memoPayloadCache[currentLoadedRecordId];
+    const canUpdate=loaded&&FeeRecordHistory.sameStudentMonth(loaded,{
+        studentName:getCurrentStudentName(),studentId:matchedStudent()?.id,
+        targetYear:document.getElementById('targetYear').value,targetMonth:document.getElementById('targetMonth').value
+    });
     document.querySelectorAll('[onclick^="saveServerRecord("]').forEach(button => {
-        button.disabled = !isServerConfigured() || serverSavePending || !matchedStudent() || (button.id === 'serverUpdateButton' && !currentLoadedRecordId);
+        button.disabled = !isServerConfigured() || serverSavePending || !matchedStudent() || (button.id === 'serverUpdateButton' && !canUpdate);
+        if (button.id==='serverUpdateButton'&&currentLoadedRecordId&&!canUpdate) button.title='저장본과 학생 또는 계산 월이 다릅니다. 새 기록으로 저장해 주세요.';
         if (!matchedStudent()) button.title = '계정 관리의 학생과 연결한 뒤 저장할 수 있습니다.';
     });
 };

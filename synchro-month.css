@@ -1,6 +1,3 @@
-#tabNavRow:has(#btn-synchro:not([hidden])){display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:3px}
-#tabNavRow:has(#btn-synchro:not([hidden])) button{min-width:0;padding-inline:3px!important;white-space:nowrap}
-#tabNavRow #btn-synchro{font-weight:700}
 #controlColumn #synchroOpen{display:flex;width:100%;align-items:center;justify-content:center;gap:8px;padding:10px 8px;background:#e3eeeb;border-color:#bfd2ce;color:#173e51;font-size:14px;font-weight:700;min-height:44px}
 #controlColumn #synchroOpen:hover{background:#d8e8e4}
 #synchroEntryHelp{margin:5px 0 0;word-break:keep-all;font-size:12px;line-height:1.6;color:#496172}

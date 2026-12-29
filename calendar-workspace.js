@@ -10,7 +10,8 @@
     const priorMonth=()=>{const d=new Date(Number(el('targetYear').value),Number(el('targetMonth').value)-2,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;};
     const rowList=()=>[...document.querySelectorAll(currentTab==='auto'?'#autoList .auto-row':'#selectList .select-row')];
     let selectedLessonId='';
-    let view='work',lastMode='auto',selectedRow=0,selectedSubject='전체',selectedDays=new Set(),detailDay=1,selectedExtraId=null,undo=[],applying=false,queued=false;
+    const calculationModes=['auto','select','manual','guide','first','progress','payment'];
+    let view='work',lastMode='auto',lastCalculation='auto',selectedRow=0,selectedSubject='전체',selectedDays=new Set(),detailDay=1,selectedExtraId=null,undo=[],applying=false,queued=false;
     let options={layout:'compact',showComparison:false,cancelAsAttendance:false,hideNoticeCalendar:false,hideBalanceExplanation:false,hideNoticeTeachers:false,hideNoticeTimes:false,hideNoticeDurations:false,previous:null,source:null,placements:[],timetableSource:null};
     const originalReceiptHead=document.querySelector('.receipt-fee-table thead').innerHTML;
     let sourceSubject='';
@@ -40,7 +41,7 @@
         if(purpose==='settings'){openAppSettings();return;}
         if(purpose==='notice'){view='notice';if(currentTab==='timetable')switchTab(lastMode);refresh();return;}
         view='work';
-        if(purpose==='calculate')switchTab(['auto','select','manual','first'].includes(lastMode)?lastMode:'auto');
+        if(purpose==='calculate'&&currentTab!==lastCalculation)switchTab(lastCalculation);
         if(purpose==='progress')switchTab('progress');
         if(purpose==='history')switchTab('history');
         if(purpose==='timetable')switchTab('timetable');
@@ -50,7 +51,7 @@
     function setup(){
         if(el('productHeader'))return;
         document.title='에스에듀 반포관 · 수강료 계산기';document.body.classList.add('calendar-app');
-        const header=document.createElement('header');header.id='productHeader';header.innerHTML=`<div class="product-brand"><img src="assets/brand/feecalc-favicon.svg" alt="수강료 계산기 로고"><div><span>에스에듀 반포관</span><strong>수강료 계산기</strong></div></div><nav aria-label="수강료 업무 메뉴">${[['calculate','수강료 계산'],['progress','진행·정산'],['history','수업 이력'],['notice','안내서'],['timetable','시간표'],['settings','설정']].map(([key,label])=>`<button type="button" data-purpose="${key}">${svg(key)}${label}</button>`).join('')}</nav>`;
+        const header=document.createElement('header');header.id='productHeader';header.innerHTML=`<div class="product-brand"><img src="assets/brand/feecalc-favicon.svg" alt="수강료 계산기 로고"><div><span>에스에듀 반포관</span><strong>수강료 계산기</strong></div></div><nav aria-label="수강료 업무 메뉴">${[['calculate','수강료 계산'],['history','수업 이력'],['notice','안내서'],['timetable','시간표'],['settings','설정']].map(([key,label])=>`<button type="button" data-purpose="${key}">${svg(key)}${label}</button>`).join('')}</nav>`;
         document.body.prepend(header);header.querySelectorAll('[data-purpose]').forEach(b=>b.onclick=()=>navigate(b.dataset.purpose));
         const controls=el('controlColumn'),grid=el('workspaceGrid');
         const work=document.createElement('section');work.id='calendarWorkspace';work.innerHTML=`
@@ -145,7 +146,14 @@
         ['일','월','화','수','목','금','토'].forEach((day,i)=>{const b=document.createElement('button');b.type='button';b.textContent=day;b.setAttribute('aria-label',`${day}요일 날짜 선택`);b.onclick=()=>{selectedExtraId=null;for(let d=1;d<=C.daysInMonth(month());d++)if(C.weekday(month(),d)===i)selectedDays.add(d);renderWork();};el('weekdaySelect').append(b);});
         const tt=document.createElement('section');tt.id='timetablePlacement';tt.innerHTML=`<h3>시간표 배치</h3><p>현재 계산한 수업을 가져와 날짜·시작 시각을 직접 배치합니다. 수강료와 원본 기록은 바뀌지 않습니다.</p><button type="button" id="importTimetable">현재 계산 수업 가져오기</button><div id="timetableEditors"></div>`;el('tab-timetable').prepend(tt);el('importTimetable').onclick=importTimetable;
         const historyButton=document.createElement('button');historyButton.type='button';historyButton.className='primary intranet-history';historyButton.textContent='선택 월 인트라넷 이력 불러오기';historyButton.onclick=loadHistory;el('tab-history').prepend(historyButton);
-        const subnav=el('tabNavRow');el('controlColumn').prepend(subnav);el('btn-ai').hidden=true;const aiFields=document.createElement('div');aiFields.hidden=true;while(el('tab-ai').firstChild)aiFields.append(el('tab-ai').firstChild);el('tab-ai').append(aiFields);el('tab-ai').insertAdjacentHTML('beforeend','<p>폐기된 기능의 과거 저장본입니다. 저장 당시 내역만 열람합니다. 새 계산·덮어쓰기는 지원하지 않습니다.</p>');
+        const subnav=el('tabNavRow');el('controlColumn').prepend(subnav);
+        subnav.setAttribute('role','group');subnav.setAttribute('aria-label','계산 방식');
+        const settlement=document.createElement('div');settlement.id='settlementModes';
+        settlement.setAttribute('role','group');settlement.setAttribute('aria-label','진행·정산');
+        settlement.innerHTML='<strong>진행·정산</strong>';
+        settlement.append(el('btn-progress'),el('btn-payment'),el('btn-synchro'));
+        subnav.append(settlement);
+        el('btn-ai').hidden=true;const aiFields=document.createElement('div');aiFields.hidden=true;while(el('tab-ai').firstChild)aiFields.append(el('tab-ai').firstChild);el('tab-ai').append(aiFields);el('tab-ai').insertAdjacentHTML('beforeend','<p>폐기된 기능의 과거 저장본입니다. 저장 당시 내역만 열람합니다. 새 계산·덮어쓰기는 지원하지 않습니다.</p>');
         el('workspaceTopBar').classList.add('hidden');
         el('calendarGrid').parentElement.classList.add('legacy-calendar');
         document.addEventListener('input',e=>{const row=e.target.closest('.auto-row,.select-row,.manual-row,.first-reg-row');if(row)row.dataset.legacyAggregate='false';if(e.target.closest('#controlColumn,#adjustmentArea,#workOptionFields')&&!e.target.closest('#staffAuthPanel'))queue();});
@@ -178,6 +186,7 @@
         const student=getCurrentStudentName()||'학생 선택';
         const hours=Number(lessons.reduce((s,r)=>s+r.hours,0).toFixed(2));
         let detail=`${lessons.length}건 · ${hours}시간`;
+        if(currentTab==='progress'&&(!progressBound()||!lessons.length))detail=progressLoading?'수업 조회 중':!matchedStudent()?'등록 학생을 선택하세요':progressBound()?'입력 수업 없음':'수업 조회 대기';
         if(currentTab==='progress'&&lessons.length){
             const forecast=lessons.filter(r=>r.predicted).length;
             detail=`진행 ${lessons.length-forecast}건 · 예상 ${forecast}건 · ${hours}시간`;
@@ -389,8 +398,13 @@
         el('toggleCalendarDetails').setAttribute('aria-pressed',String(el('hideReceiptCalendarDetails').checked));
         el('toggleSiblingNotice').setAttribute('aria-pressed',String(el('siblingModeToggle').checked));
         el('toggleSiblingNotice').hidden=!['auto','select','manual','guide','first'].includes(currentTab);
-        for(const b of el('productHeader').querySelectorAll('[data-purpose]'))b.setAttribute('aria-pressed',String(b.dataset.purpose===(notice?(currentTab==='timetable'?'timetable':'notice'):currentTab==='progress'||currentTab==='payment'?'progress':currentTab==='history'?'history':currentTab==='timetable'?'timetable':'calculate')));
-        el('tabNavRow').querySelectorAll('button').forEach(b=>{const m=b.id.slice(4);b.hidden=currentTab==='ai'||(currentTab==='progress'||currentTab==='payment'?!['progress','payment','synchro'].includes(m):currentTab==='timetable'?m!=='timetable':currentTab==='history'?m!=='history':!['auto','select','manual','first','guide'].includes(m));});
+        for(const b of el('productHeader').querySelectorAll('[data-purpose]'))b.setAttribute('aria-pressed',String(b.dataset.purpose===(notice?(currentTab==='timetable'?'timetable':'notice'):currentTab==='history'?'history':currentTab==='timetable'?'timetable':'calculate')));
+        const calculating=calculationModes.includes(currentTab);
+        el('settlementModes').hidden=!calculating;
+        el('tabNavRow').querySelectorAll('button').forEach(b=>{
+            const mode=b.id.slice(4);
+            b.hidden=calculating?!(calculationModes.includes(mode)||mode==='synchro'):mode!==currentTab||mode==='ai';
+        });
         el('hideNoticeCalendar').checked=!!options.hideNoticeCalendar;el('captureArea').classList.toggle('hide-notice-calendar',!!options.hideNoticeCalendar);
         el('captureArea').classList.toggle('portrait-notice',options.layout==='portrait');el('noticeLayout').value=options.layout;el('showMonthComparison').checked=options.showComparison;el('noticeCancelAsAttendance').checked=!!options.cancelAsAttendance;el('hideBalanceExplanation').checked=!!options.hideBalanceExplanation;el('captureArea').classList.toggle('hide-balance-explanation',!!options.hideBalanceExplanation);el('hideNoticeTeachers').checked=!!options.hideNoticeTeachers;el('captureArea').classList.toggle('hide-notice-teachers',!!options.hideNoticeTeachers);el('hideNoticeTimes').checked=!!options.hideNoticeTimes;el('captureArea').classList.toggle('hide-notice-times',!!options.hideNoticeTimes);el('hideNoticeDurations').checked=!!options.hideNoticeDurations;el('captureArea').classList.toggle('hide-notice-durations',!!options.hideNoticeDurations);el('noticeAttendanceOption').hidden=!['auto','select','history','progress','first'].includes(currentTab);
         if(editable){
@@ -758,13 +772,16 @@
         if(data.currentTab==='history'&&data.historyData?.length&&!options.historySource)options.historySource={studentId:data.studentId||'',studentName:data.studentName||'',month:m,origin:'saved'};
         if(data.currentTab==='timetable'&&!data.calendarWorkspace)migrateTimetable();
         if(data.currentTab==='ai'){legacySnapshot=JSON.parse(JSON.stringify(data));view='notice';}else{view='work';lastMode=data.currentTab||'auto';}
-        selectedExtraId=null;selectedDays.clear();selectedRow=0;undo=[];sourceSnapshot=null;candidateResult=null;candidateGroups=[];sourceContext='';sourceAttempt='';sourcePending='';fetchToken++;clearTimeout(sourceTimer);if(el('sourceCandidates'))el('sourceCandidates').hidden=true;
+        clearPreviousImage();
+        if(el('noticeRecordStatus'))el('noticeRecordStatus').textContent='';
+        selectedExtraId=null;selectedLessonId='';selectedSubject='전체';detailDay=1;selectedDays.clear();selectedRow=0;undo=[];sourceSnapshot=null;candidateResult=null;candidateGroups=[];sourceContext='';sourceAttempt='';sourcePending='';fetchToken++;clearTimeout(sourceTimer);if(el('sourceCandidates'))el('sourceCandidates').hidden=true;
         restored=true;return result;}finally{if(!restored){options=oldOptions;legacySnapshot=oldLegacy;}applying=false;draftMonth=month();updateBatch();refresh();if(restored)window.markCalculatorSaved();}
     };
     const oldSwitch=switchTab;
     switchTab=function(tab){
         if(tab==='ai'&&!applying){setServerRecordStatus('AI예측 기능은 폐기되었습니다. 기존 저장본에서만 열람할 수 있습니다.','warning');return;}
         if(tab!=='timetable'&&tab!=='ai')lastMode=tab;
+        if(calculationModes.includes(tab))lastCalculation=tab;
         if(!applying&&tab!=='ai')legacySnapshot=null;
         oldSwitch(tab);selectedDays.clear();selectedRow=0;updateBatch();if(['auto','select'].includes(tab)&&candidateGroups.length&&sourceContext===matchedStudent()?.id+'|'+month())renderCandidates();queue();
     };

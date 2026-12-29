@@ -408,7 +408,7 @@
                 <div class="space-y-3">
                     <div>
                         <label for="studentName" class="block text-xs font-bold text-gray-500 mb-1">학생 이름</label>
-                        <input type="text" id="studentName" placeholder="학생 이름 검색 또는 임시 입력" autocomplete="off" aria-describedby="studentMatchStatus" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm focus:border-[#004094] focus:outline-none" oncompositionstart="beginStudentNameComposition()" oncompositionend="studentNameComposing = false; handleStudentNameInput()" oninput="handleStudentNameInput()">
+                        <input type="text" id="studentName" placeholder="학생 이름 검색 또는 임시 입력" autocomplete="off" aria-describedby="studentMatchStatus" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm focus:border-[#004094] focus:outline-none" oninput="handleStudentNameInput()">
                         <p id="studentMatchStatus" class="ui-help" role="status">로그인 후 계정 관리의 학생과 연결할 수 있습니다.</p>
                         <div id="studentMatches" class="student-matches"></div>
                         <button type="button" class="ui-button" onclick="loadStudentRegistry()">학생 명부 새로고침</button>
@@ -544,7 +544,7 @@
             </div>
 
             <div id="editorPanel" class="bg-white rounded-[28px] shadow-sm border border-gray-200 overflow-hidden">
-                <div id="tabNavRow" class="flex border-b border-gray-200 overflow-x-auto px-4 pt-4">
+                <div id="tabNavRow">
                     <button onclick="switchTab('auto')" id="btn-auto" class="flex-1 py-3 text-[11px] font-bold text-center border-b-2 border-transparent text-gray-400 min-w-[60px]">요일고정</button>
                     <button onclick="switchTab('select')" id="btn-select" class="flex-1 py-3 text-[11px] font-bold text-center border-b-2 border-transparent text-gray-400 min-w-[50px]">선택형</button>
                     <button onclick="switchTab('manual')" id="btn-manual" class="flex-1 py-3 text-[11px] font-bold text-center border-b-2 border-transparent text-gray-400 min-w-[50px]">변동형</button>
@@ -3641,11 +3641,11 @@
             return {
                 recordId: row.record_id || row.recordId || '',
                 savedAt: row.saved_at || row.savedAt || row.created_at || row.createdAt || '',
-                studentName: row.student_name || row.studentName || '',
-                targetYear: row.target_year || row.targetYear || '',
-                targetMonth: row.target_month || row.targetMonth || '',
-                currentTab: row.current_tab || row.currentTab || 'auto',
-                totalText: row.total_text || row.totalText || '0원',
+                studentName: row.student_name || row.studentName || row.payload?.studentName || '',
+                targetYear: row.target_year || row.targetYear || row.payload?.targetYear || '',
+                targetMonth: row.target_month || row.targetMonth || row.payload?.targetMonth || '',
+                currentTab: row.current_tab || row.currentTab || row.payload?.currentTab || 'auto',
+                totalText: row.total_text || row.totalText || '확인 필요',
                 payload: row.payload || null
             };
         }
@@ -3786,11 +3786,6 @@
             }
             return false;
         }
-        function getRecordOpenUrl(recordId) {
-            const url = new URL(window.location.href);
-            url.searchParams.set('recordId', recordId);
-            return url.toString();
-        }
         function updateServerSaveModeUi() {
             const btn = document.getElementById('serverUpdateButton');
             if (!btn) return;
@@ -3811,9 +3806,12 @@
                 return;
             }
             FeeRecordHistory.render({list,records:serverRecordHistory,loadedId:currentLoadedRecordId,
-                labels:TAB_LABELS,formatTime:formatSavedAt,
-                onOpen:recordId=>window.open(getRecordOpenUrl(recordId),'_blank'),
-                onDelete:(recordId,event)=>deleteServerRecord(recordId,event),onSelect:(card,record)=>window.decorateRecordIdentity?.(card,record)});
+                labels:TAB_LABELS,formatTime:formatSavedAt,searching:!!keyword,
+                onRead:record=>loadServerRecord(record.recordId,{preview:true,expected:record}),
+                onOpen:(record,isCurrent)=>loadServerRecord(record.recordId,{silent:true,expected:record,isCurrent}),
+                onDelete:(recordId,event)=>deleteServerRecord(recordId,event),
+                onSelect:(card,record)=>window.decorateRecordIdentity?.(card,record),
+                studentById:id=>studentRegistry.find(s=>s.id===id)});
         }
         function handleServerRecordSearchInput() {
             clearTimeout(serverRecordSearchTimer);
@@ -3853,7 +3851,9 @@
         async function deleteServerRecord(recordId, event) {
             if (event) event.stopPropagation();
             if (!recordId) return;
-            if (!window.confirm('이 저장된 수강료 기록을 삭제할까요?')) return;
+            const target = serverRecordHistory.find(record => record.recordId === recordId);
+            if (!target || !isServerConfigured() || serverSavePending) return false;
+            if (!window.confirm(`${target.studentName} · ${formatSavedAt(target.savedAt)} 저장본(${target.totalText})을 삭제할까요? 삭제한 기록은 복구할 수 없습니다.`)) return false;
             const authEpoch = staffAuthEpoch;
             try {
                 setServerRecordStatus('선택한 기록을 삭제하는 중입니다.', 'info');
@@ -3871,9 +3871,11 @@
                 renderServerRecordList();
                 scheduleStudentMemoWidgetRefresh(0);
                 setServerRecordStatus('선택한 기록을 삭제했습니다.', 'success');
+                return true;
             } catch (error) {
                 if (authEpoch !== staffAuthEpoch) return;
                 setServerRecordStatus(error.message || '기록 삭제 중 오류가 발생했습니다.', 'error');
+                throw error;
             }
         }
         function collectPaymentRows() {
@@ -4163,6 +4165,12 @@
                 return;
             }
             const payload = options.snapshot || collectCalculatorState();
+            const loaded = shouldUpdate && memoPayloadCache[currentLoadedRecordId];
+            if (shouldUpdate && (!loaded || !FeeRecordHistory.sameStudentMonth(loaded, payload))) {
+                const error = '저장본과 학생 또는 계산 월이 다릅니다. 새 기록으로 저장해 주세요.';
+                setServerRecordStatus(error, 'warning');
+                return {error};
+            }
             if (discountRateIssue() || FeeNoticeTotals.parseRate(payload.discountRate ?? payload.discountPercent ?? 0) === null) {
                 const error = document.getElementById('discountRateError').textContent;
                 setServerRecordStatus(error, 'warning');
@@ -4267,7 +4275,8 @@
             }
         }
         async function loadServerRecord(recordId, options = {}) {
-            if (serverSavePending) {
+            if (serverSavePending && !options.preview) {
+                if (options.expected) throw Error('저장이 끝난 후 다시 열어 주세요.');
                 setServerRecordStatus('저장이 끝난 후 다른 기록을 열어 주세요.', 'warning');
                 return;
             }
@@ -4278,7 +4287,7 @@
                 return;
             }
             try {
-                setServerRecordStatus('저장된 기록을 불러오는 중입니다.', 'info');
+                if (!options.preview) setServerRecordStatus('저장된 기록을 불러오는 중입니다.', 'info');
                 const client = getSupabaseClient();
 
                 const { data, error } = await client.rpc('feecalc_get_record', {
@@ -4288,16 +4297,21 @@
                 if (sequence !== serverLoadSequence) return;
                 if (error) throw error;
                 const record = mapRecordRow(Array.isArray(data) ? (data[0] || {}) : (data || {}));
-                if (!record.payload) throw new Error('저장된 데이터 본문이 비어 있습니다.');
-                memoPayloadCache[recordId] = record.payload;
+                if (options.isCurrent && !options.isCurrent()) return;
+                FeeRecordHistory.validate(record,recordId,options.expected);
+                if (options.preview) return record;
+                if (serverSavePending) throw Error('저장이 끝난 후 다시 열어 주세요.');
                 applyCalculatorState(record.payload);
+                memoPayloadCache[recordId] = record.payload;
                 currentLoadedRecordId = recordId;
                 renderServerRecordList();
                 scheduleStudentMemoWidgetRefresh(0);
                 setServerRecordStatus(`불러오기 완료: ${formatSavedAt(record.savedAt)} 저장본을 열었습니다.`, 'success');
                 if (!options.silent) alert('저장된 수강료 데이터를 불러왔습니다.');
+                return true;
             } catch (error) {
                 if (sequence !== serverLoadSequence) return;
+                if (options.expected) throw error;
                 setServerRecordStatus(error.message || '저장된 기록을 불러오지 못했습니다.', 'error');
             }
         }
@@ -4434,11 +4448,11 @@
     <link rel="stylesheet" href="fee-ui.css?v=20261004-planning">
     <script src="notice-totals.js?v=20261215-discount"></script>
     <script src="financial-sources-core.js?v=20261226-receipt-campus"></script>
-    <script src="fee-ui.js?v=20261226-receipt-campus"></script>
+    <script src="fee-ui.js?v=20261229-workspace"></script>
     <script src="discount-core.js?v=20261013-discount"></script>
-    <script src="record-history.js?v=20261025-versions"></script>
+    <script src="record-history.js?v=20261229-workspace"></script>
     <script src="progress-core.js?v=20261104-prior-makeup"></script>
-    <script src="progress-ui.js?v=20261226-receipt-campus"></script>
+    <script src="progress-ui.js?v=20261229-workspace"></script>
     <link rel="stylesheet" href="workspace-ui.css?v=20260918">
     <script src="workspace-ui.js?v=20260930-layout-compact"></script>
     <script src="subject-icons.js?v=20260930-compact"></script>
@@ -4447,13 +4461,13 @@
     <script src="calendar-core.js?v=20261214-synchro"></script>
     <script src="selection-ui.js?v=20261202-shared-selection"></script>
     <script src="month-picker.js?v=20261202-month-picker"></script>
-    <link rel="stylesheet" href="calendar-workspace.css?v=20261215-discount">
+    <link rel="stylesheet" href="calendar-workspace.css?v=20261229-workspace">
     <script src="synchro-month-core.js?v=20261229-prior-rates"></script>
-    <script src="calendar-workspace.js?v=20261229-student-weeks"></script>
+    <script src="calendar-workspace.js?v=20261229-workspace"></script>
     <script src="temporary-lessons.js?v=20261202-shared-selection"></script>
     <script src="calendar-dialogs.js?v=20261229-student-weeks"></script>
     <link rel="stylesheet" href="financial-sources.css?v=20261226-receipt-campus">
-    <script src="financial-sources.js?v=20261226-receipt-review"></script>
+    <script src="financial-sources.js?v=20261229-workspace"></script>
     <script src="progress-actions.js?v=20261215-discount"></script>
     <script src="prior-notice.js?v=20261226-receipt-campus"></script>
     <link rel="stylesheet" href="prior-notice.css?v=20261003-usage-audit">
@@ -4467,7 +4481,7 @@
     <script src="forecast-planner.js?v=20261202-shared-selection"></script>
     <script src="notice-record-core.js?v=20261202-planner-records"></script>
     <script src="notice-records.js?v=20261202-planner-records"></script>
-    <link rel="stylesheet" href="synchro-month.css?v=20261229-prior-rates">
+    <link rel="stylesheet" href="synchro-month.css?v=20261229-workspace">
     <dialog id="synchroDialog" aria-labelledby="synchroTitle">
         <header>
             <div><h2 id="synchroTitle">싱크로에스 학생 시간표</h2><p id="synchroWho"></p></div>

@@ -38,8 +38,17 @@ body.calendar-app{padding:0!important;background:#f2f3f1!important;color:var(--w
 #controlColumn .editor-body{height:auto!important;overflow:visible!important;background:transparent;padding:0}
 #controlColumn input,#controlColumn select{min-height:38px;font-size:12px;border-color:#d5dedf}
 #controlColumn h2{font-size:15px}
-#tabNavRow{display:flex;flex-wrap:wrap;border:0;padding:0;margin:0 0 16px;gap:4px}
-#tabNavRow button{font-size:11px!important;padding:8px!important;border-radius:6px!important;box-shadow:none!important;min-height:36px;background:#eef1ee!important;color:#4f6573!important;flex:none}
+#controlColumn #tabNavRow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;align-items:stretch;margin:0 0 18px}
+#tabNavRow #settlementModes{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1.17fr;gap:5px;min-width:0}
+#settlementModes strong{grid-column:1/-1;font-size:12px;color:#405969;margin:6px 0 2px}
+#tabNavRow>button{grid-column:span 2}
+#tabNavRow :is(#btn-guide,#btn-first){grid-column:span 3}
+#tabNavRow :is(#btn-history,#btn-timetable){grid-column:1/-1}
+#tabNavRow button{font-size:12px!important;padding:8px 2px!important;min-width:0;gap:4px;white-space:nowrap;border:1px solid transparent;border-radius:6px!important;box-shadow:none!important;min-height:38px;background:#eaedeb!important;color:#385568!important}
+#tabNavRow button:hover{background:#e0e9e7!important}
+#tabNavRow .menu-icon{width:15px;height:15px}
+#tabNavRow #btn-synchro{font-weight:700;color:#224c60!important}
+@media(max-width:370px),(min-width:761px) and (max-width:1100px){#tabNavRow button{font-size:11px!important}#tabNavRow button .menu-icon{display:none}}
 #tabNavRow button[aria-current=true]{background:#dfeaf1!important;color:#174f78!important}
 #calendarDisplayOptionArea,#siblingConfigArea{background:transparent;border:0;padding:10px 0;border-top:1px solid var(--work-border);border-radius:0}
 #smartPasteSection{margin:16px 0!important;padding:12px 0!important;border-top:1px solid var(--work-border)!important}
@@ -206,27 +215,40 @@ body.calendar-app{padding:0!important;background:#f2f3f1!important;color:var(--w
 #serverRecordStatus{background:transparent!important;border:0;border-radius:0;padding:4px 0;margin:0 0 8px;font-size:11px;line-height:1.6}
 #serverRecordList .record-item{background:#fff!important;border:1px solid transparent;border-radius:8px;padding:0;margin:10px 0;box-shadow:none}
 #serverRecordList .record-item-active{outline:none;border-color:#afbeca}
-#serverRecordList .record-open-btn{display:block;margin:0;width:100%;padding:16px 13px;border:0;border-radius:7px;background:transparent;color:var(--work-ink);text-align:left}
-.record-kind{display:block;padding-right:36px;font-size:11px;font-weight:500;color:var(--work-muted);margin-bottom:10px}
-.record-student{display:block;font-size:18px;line-height:1.4;font-weight:700;letter-spacing:-.35px;overflow-wrap:anywhere}
-#serverRecordList .school-label{margin:6px 0;font-size:11px}
-.record-month{display:block;font-size:12px;margin-top:7px}
-.record-amount{display:block;font-size:21px;font-weight:700;letter-spacing:-.45px;font-variant-numeric:tabular-nums;margin:12px 0 8px;line-height:1.4}
-.record-open-label{display:block;font-size:11px;color:var(--work-muted)}
-.record-saved-at{display:block;margin-top:12px;font-size:10px;color:#617583}
-#serverRecordList .record-delete-btn{position:absolute;top:10px;right:8px;z-index:2;min-height:32px;padding:4px 6px;font-size:11px;font-weight:400;color:#a13240;border:0;border-radius:4px}
 #serverRecordList .school-watermark{width:140px;height:140px;right:-8px;bottom:20px;opacity:.065}
-/* Keep every fetched version inside its student's folder, with no extra reads. */
-#serverRecordList .record-folder-heading{padding:16px 13px 12px}
-#serverRecordList .record-folder-heading .school-label{display:block;margin:8px 0 0;line-height:1.6}
-#serverRecordList .record-version-count{display:block;margin-top:4px;color:var(--work-muted);font-size:11px}
-#serverRecordList .record-version-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0 12px 12px;border-bottom:1px solid var(--work-border)}
-#serverRecordList .record-version-tab{min-width:0;min-height:36px;padding:6px 2px;border:1px solid transparent;border-radius:5px;font-size:11px;font-weight:500;background:#f2f5f4;color:#385567}
-#serverRecordList .record-version-tab:hover{background:#e7eef2}
-#serverRecordList .record-version-tab[aria-selected=true]{background:#e4edf4;border-color:#a9bfce;color:#204c73;font-weight:700}
-#serverRecordList .record-version-panel{position:relative}
-#serverRecordList .record-folder .record-kind{margin-bottom:4px}
-#serverRecordList .record-folder .record-month{margin-top:0}
+.record-folder-heading{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;padding:13px 12px 11px}
+.record-student{font-size:17px;line-height:1.4;font-weight:700;letter-spacing:-.35px;overflow-wrap:anywhere}
+#serverRecordList .school-label{width:100%;font-size:11px;line-height:1.5}
+.record-version-count{margin-left:auto;color:var(--work-muted);font-size:11px}
+#serverRecordList .record-open-btn{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;row-gap:3px;width:100%;padding:10px 12px;border:0;border-top:1px solid var(--work-border);border-radius:0;background:transparent;color:var(--work-ink);text-align:left}
+#serverRecordList .record-open-btn:is(:hover,:focus-visible){background:#edf4f4}
+#serverRecordList .record-open-btn[aria-current=true]{background:#e3eef4;color:#184b73}
+#serverRecordList .record-folder button:focus-visible{outline-offset:-3px}
+.record-month{font-size:12px;font-weight:500}
+.record-kind,.record-saved-at{font-size:11px;color:var(--work-muted)}
+.record-amount,.record-saved-at{grid-column:1/-1;overflow-wrap:anywhere}
+.record-amount{font-size:16px;font-weight:700;letter-spacing:-.25px;font-variant-numeric:tabular-nums}
+#serverRecordList .record-more{width:100%;min-height:38px;border-top:1px solid var(--work-border);font-size:12px;color:#204c73}
+.record-preview{width:min(570px,calc(100vw - 24px));max-height:calc(100dvh - 32px);margin:auto;padding:22px;border:none;border-radius:14px;background:var(--work-paper);color:var(--work-ink);overflow:auto;overscroll-behavior:contain;word-break:keep-all;overflow-wrap:anywhere}
+.record-preview[open]{display:flex;flex-direction:column;gap:14px}
+.record-preview::backdrop{background:#182f4266}
+.record-preview :is(header,nav,footer,.record-total,.record-line){display:flex;align-items:center;justify-content:space-between;gap:10px}
+.record-preview h2{font-size:19px}
+.record-preview :is(.record-info,.record-feedback,small,nav span){font-size:12px;line-height:1.65;color:var(--work-muted)}
+.record-preview .record-info,.record-preview small{display:block;margin-top:4px}
+.record-preview button{flex-shrink:0;min-height:40px;border:1px solid #cad7dd;border-radius:7px;padding:7px 12px;font-size:13px;font-weight:500;color:var(--action)}
+.record-preview .record-total{flex-wrap:wrap;padding:12px 14px;border-radius:8px;background:#eaf2f1;font-size:13px}
+.record-total strong{font-size:21px;color:var(--work-blue)}
+.record-preview .deduction,.record-amount.deduction{color:var(--work-red)}
+.record-preview .charge{color:var(--work-blue)}
+.record-detail{min-height:72px;max-height:45dvh;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;font-size:14px}
+.record-detail:focus-visible{outline:2px solid #175a8c;outline-offset:2px}
+.record-line{padding:10px 4px;border-bottom:1px solid var(--work-border)}
+.record-line b{flex-shrink:0;max-width:50%}
+.record-preview .record-delete-btn{color:var(--work-red);border-color:transparent}
+.record-preview .record-edit{color:white;background:var(--action);border-color:var(--action);font-weight:700}
+.record-preview .record-edit:hover{background:var(--action-hover)}
+@media(max-width:480px),(max-height:560px){.record-preview{padding:15px}.record-preview[open]{gap:10px}.record-preview button{padding:7px 9px;font-size:12px}.record-preview h2{font-size:16px}.record-preview .record-line{font-size:13px}}
 :is(#captureArea,#priorNoticePaper) .receipt-document-title{grid-column:1/-1;margin:0;font-size:25px;line-height:1.4;font-weight:700;letter-spacing:-.6px;color:var(--work-ink)}
 :is(#captureArea,#priorNoticePaper) .receipt-student h2{font-size:20px;font-weight:700;letter-spacing:-.4px}
 :is(#captureArea,#priorNoticePaper) .receipt-fee-table th{font-size:11px;color:var(--work-muted)}

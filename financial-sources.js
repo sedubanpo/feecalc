@@ -26,11 +26,26 @@
  function paragraph(text){const p=document.createElement('p');p.textContent=text;return p;}
  const retryText='수업·잔액·수납 다시 불러오기';
  const retry=()=>loadProgressLessons({preserveForecast:true});
- function begin(){
-  observe();active?.close();clearAutomatic();
+ function begin(signal){
+  observe();active?.close();
+  // A search can be abandoned by choosing another calculation method. Keep
+  // the prior verified/failed state until both reads succeed for this search.
+  const previous=signal&&{state:autoState,rows:[...automatic],nodes:[...summary.childNodes],help:help.textContent};
+  clearAutomatic();
   help.textContent='연동 금액은 내역에서 확인하고, 별도 조정만 직접 추가하세요.';
   const token={generation:autoGeneration,key:autoKey(),studentId:matchedStudent()?.id,month:month()};
-  autoState={...token,status:'loading'};summary.dataset.state='loading';summary.textContent='이월·초과금과 데스크 수납을 함께 확인합니다.';return token;
+  autoState={...token,status:'loading'};summary.dataset.state='loading';summary.textContent='이월·초과금과 데스크 수납을 함께 확인합니다.';
+  signal?.addEventListener('abort',()=>{
+   if(!valid(token)||autoState?.status!=='loading')return;
+   clearAutomatic();
+   if(previous.state){
+    autoState={...previous.state,generation:autoGeneration};
+    for(const [provider,row] of previous.rows)automatic.set(provider,row);
+    summary.dataset.state=previous.state.status;
+    summary.replaceChildren(...previous.nodes);help.textContent=previous.help;
+   }
+  },{once:true});
+  return token;
  }
  // Automatic drafts need the two sources together. Offer inspection here,
  // keeping the manual import controls exclusively for unlinked calculations.

@@ -26,7 +26,7 @@ progressPanel.id = 'tab-progress'; progressPanel.className = 'hidden progress-pa
 progressPanel.setAttribute('aria-label','진행형 계산');
 progressPanel.innerHTML = `
  <h3>인트라넷 수업으로 계산</h3>
- <p class="ui-help">수업과 이월·초과금, 해당 월의 데스크 수납을 함께 불러옵니다.</p>
+ <p class="ui-help">학생을 선택하면 계산 월의 수업과 이월·초과금, 데스크 수납을 자동으로 불러옵니다.</p>
  <button type="button" id="progressFetch" class="ui-button primary" onclick="loadProgressLessons()">인트라넷 수업 불러오기</button>
  <p id="progressStatus" role="status" class="ui-help"></p>
  <div id="progressControls" hidden>
@@ -57,6 +57,30 @@ progressPanel.innerHTML = `
 progressEl('tab-auto').before(progressPanel);
 progressEl('progressTemplate').onchange = renderProgressDates;
 
+// Only one lookup per matched student and month. Never restart a failed read
+// from a render, or let a delayed search replace a later manual refresh.
+let progressTimer=null, automaticLookup=null;
+function cancelProgressLookup(){
+    clearTimeout(progressTimer);progressTimer=null;
+    if(automaticLookup){
+        automaticLookup.abort();automaticLookup=null;
+        progressRequest++;progressLoading=false;progressStatus='';
+    }
+}
+function scheduleProgressLookup(){
+    if(progressLoading||progressVerified||progressRefreshPending||progressStatus||progressTimer||
+        !matchedStudent()||!isServerConfigured()||!ProgressCore.validMonth(progressMonth()))return;
+    const request=progressRequest,context=progressContext;
+    progressTimer=setTimeout(async()=>{
+        progressTimer=null;
+        if(request!==progressRequest||context!==progressContext||currentTab!=='progress'||
+            !matchedStudent()||!isServerConfigured()||progressLoading||progressVerified)return;
+        const controller=new AbortController();automaticLookup=controller;
+        try{await loadProgressLessons({preserveForecast:true,signal:controller.signal});}
+        finally{if(automaticLookup===controller)automaticLookup=null;}
+    },300);
+}
+
 async function loadProgressLessons(options={}) {
     // Settle student/month invalidation before assigning this request's token.
     renderProgress();
@@ -71,7 +95,7 @@ async function loadProgressLessons(options={}) {
     progressLoading=true; progressVerified=false; progressStatus='인트라넷 수업을 불러오고 있습니다.'; renderProgress();
     try {
         if(!globalThis.FeeFinancialAuto)throw Error('잔액·수납 기능을 준비하지 못했습니다. 새로고침해 주세요.');
-        financialToken=FeeFinancialAuto.begin();
+        financialToken=FeeFinancialAuto.begin(options.signal);
         let withBasis=options.withBasis || !!previous?.basis?.length;
         const requests=[getSupabaseClient().rpc('feecalc_progress',{p_student_id:student.id,p_month:month})];
         if(withBasis)requests.push(getSupabaseClient().rpc('feecalc_progress',{p_student_id:student.id,p_month:ProgressCore.previousMonth(month)}));
@@ -97,7 +121,7 @@ async function loadProgressLessons(options={}) {
         const savedEnd=previous?.endDate || ProgressCore.monthEnd(snapshot.month);
         const emptyMonth=!snapshot.lessons.length;
         const keepDraft=options.preserveForecast && previous && (previous.planned?.length || previous.manual?.length || previous.temporary?.length || previous.edits?.length || previous.excluded?.length || previous.rangeExplicit);
-        progressState={snapshot,basis,rangeExplicit:options.preserveForecast&&previous?.rangeExplicit===true || emptyMonth&&!keepDraft,planned:options.preserveForecast?(previous?.planned||[]):[],mode:emptyMonth&&!keepDraft?'manual':progressState.mode,cutoff,endDate:savedEnd<cutoff?cutoff:savedEnd,excluded:options.preserveForecast?(previous?.excluded || []):[],manual:options.preserveForecast?(previous?.manual || []):[],temporary:options.preserveForecast?(previous?.temporary || []):[],edits:options.preserveForecast?(previous?.edits || []):[],removedActual:options.preserveForecast?(previous?.removedActual || []):[]};
+        progressState={snapshot,basis,rangeExplicit:options.preserveForecast&&previous?.rangeExplicit===true || emptyMonth&&!keepDraft,planned:options.preserveForecast?(previous?.planned||[]):[],mode:emptyMonth&&!keepDraft?'manual':previous?.mode||'auto',cutoff,endDate:savedEnd<cutoff?cutoff:savedEnd,excluded:options.preserveForecast?(previous?.excluded || []):[],manual:options.preserveForecast?(previous?.manual || []):[],temporary:options.preserveForecast?(previous?.temporary || []):[],edits:options.preserveForecast?(previous?.edits || []):[],removedActual:options.preserveForecast?(previous?.removedActual || []):[]};
         progressStatus='수업 조회 완료 · 이월·초과금과 데스크 수납을 반영하고 있습니다.';renderProgress();
         if(!await FeeFinancialAuto.sync(financialToken))return;
         if(request!==progressRequest || epoch!==staffAuthEpoch || matchedStudent()?.id!==student.id || progressMonth()!==month)return;
@@ -179,18 +203,24 @@ function progressLessonList(host,rows,editable) {
 function progressKind(kind){return ({regular:'출석',late:'지각',cancel:'당일취소',absence:'결석예고',absenceMakeup:'결석보강',cancelMakeup:'당취보충',lateMakeup:'지각보충',free:'무료보충'})[kind] || '확인 필요';}
 function renderProgress() {
     if(currentTab!=='progress' || !progressEl('progressStatus')) return;
-    const context=(matchedStudent()?.id || '')+'|'+progressMonth();
-    if(progressContext!==context){progressContext=context;progressRequest++;progressLoading=false;progressVerified=false;progressStatus='';}
+    const context=JSON.stringify([staffAuthEpoch,matchedStudent()?.id,progressMonth()]);
+    if(progressContext!==context){
+        cancelProgressLookup();progressContext=context;progressRequest++;progressLoading=false;progressVerified=false;progressStatus='';
+    }
     const bound=progressBound(), result=progressResult();
     if(bound && progressRefreshPending && !progressLoading && isServerConfigured()){
         progressRefreshPending=false;
         const snapshot=progressState.snapshot;
         queueMicrotask(()=>{if(progressState.snapshot!==snapshot)return;if(currentTab==='progress' && progressBound())loadProgressLessons({preserveForecast:true});else progressRefreshPending=true;});
+    }else{
+        if(!bound)progressRefreshPending=false;
+        scheduleProgressLookup();
     }
     progressEl('progressFetch').disabled=progressLoading || !matchedStudent() || !isServerConfigured();
     progressEl('progressFetch').setAttribute('aria-busy',String(progressLoading));
     progressEl('progressControls').hidden=!bound;
-    progressEl('progressStatus').textContent=progressStatus || (bound?'저장된 조회본입니다. 최신 수업을 확인하기 전에는 저장·이미지 내보내기를 할 수 없습니다.':'등록 학생과 월을 확인한 뒤 인트라넷 수업을 불러오세요.');
+    progressEl('progressStatus').textContent=progressStatus || (progressTimer?'수업 조회를 준비하고 있습니다.':bound?'저장본의 최신 수업을 확인하고 있습니다.':'등록 학생과 계산 월을 선택하세요.');
+    progressEl('progressFetch').textContent=progressLoading?'수업·잔액·수납 조회 중…':bound||progressStatus?'인트라넷 수업 다시 불러오기':'인트라넷 수업 불러오기';
     if(bound){
         const cutoff=progressEl('progressCutoff');cutoff.value=progressState.cutoff;cutoff.min=progressMonth()+'-01';cutoff.max=progressMonth()+'-'+ProgressCore.daysInMonth(progressMonth());
         const end=progressEl('progressEnd');end.value=progressState.endDate || ProgressCore.monthEnd(progressMonth());end.min=progressState.cutoff;end.max=ProgressCore.monthEnd(progressMonth());
@@ -295,6 +325,7 @@ function buildProgressMessage(result,total,discount) {
 }
 const progressOriginalSwitch=switchTab;
 switchTab=function(tab){
+    if(tab!=='progress')cancelProgressLookup();
     progressEl('captureArea').classList.toggle('progress-document',tab==='progress');
     if(progressEl('progressCalendarLegend'))progressEl('progressCalendarLegend').hidden=tab!=='progress';
     progressOriginalSwitch(tab);
@@ -320,13 +351,18 @@ applyCalculatorState=function(data,...args){
         if(!ProgressCore.validDate(endDate)||endDate.slice(0,7)!==snapshot.month||endDate<data.progress.cutoff)throw Error('진행형 예상 종료일을 확인해 주세요.');
         restored={snapshot,rangeExplicit:data.progress.rangeExplicit===true,planned:ProgressCore.validatePlanned(data.progress.planned,snapshot.month),basis:ProgressCore.validateBasis(data.progress.basis,snapshot),mode:data.progress.mode==='manual'?'manual':'auto',cutoff:data.progress.cutoff,endDate,excluded:Array.isArray(data.progress.excluded)?data.progress.excluded.filter(v=>typeof v==='string').slice(0,5000):[],manual:Array.isArray(data.progress.manual)?data.progress.manual.filter(v=>v&&typeof v.templateId==='string'&&ProgressCore.validDate(v.date)).slice(0,5000):[],temporary:ProgressCore.validateTemporary(data.progress.temporary,snapshot.month),edits:ProgressCore.validateEdits(data.progress.edits),removedActual:Array.isArray(data.progress.removedActual)?data.progress.removedActual.filter(id=>snapshot.lessons.some(r=>r.id===id)):[]};
     }
-    progressRequest++;progressLoading=false;progressState=restored;progressVerified=false;progressRefreshPending=!!restored.snapshot;progressStatus='저장본의 최신 인트라넷 수업을 확인합니다.';
+    progressRequest++;progressLoading=false;progressContext='';progressState=restored;progressVerified=false;progressRefreshPending=!!restored.snapshot;progressStatus='';
     const result=progressOriginalApply(data,...args);renderProgress();return result;
 };
 const progressOriginalClear=clearMonthlyState;
-clearMonthlyState=function(...args){progressState={snapshot:null,mode:'auto',cutoff:'',endDate:'',excluded:[],manual:[],temporary:[],edits:[],removedActual:[]};progressRequest++;progressLoading=false;progressVerified=false;progressRefreshPending=false;progressStatus='';return progressOriginalClear(...args);};
+clearMonthlyState=function(...args){cancelProgressLookup();progressState={snapshot:null,mode:'auto',cutoff:'',endDate:'',excluded:[],manual:[],temporary:[],edits:[],removedActual:[]};progressRequest++;progressLoading=false;progressVerified=false;progressRefreshPending=false;progressStatus='';return progressOriginalClear(...args);};
 const progressOriginalMatch=syncStudentMatch;
-syncStudentMatch=function(...args){const result=progressOriginalMatch(...args);renderProgress();return result;};
+syncStudentMatch=function(...args){
+    const result=progressOriginalMatch(...args);
+    if(currentTab!=='progress'&&!progressBound()){progressContext='';progressVerified=false;}
+    renderProgress();return result;
+};
+progressEl('studentName').addEventListener('compositionstart',()=>{if(currentTab==='progress')renderProgress();});
 const progressOriginalAuth=handleStaffAuthState;
 handleStaffAuthState=async function(event){progressRequest++;progressLoading=false;if(!event.user || (previousStaffUid && event.user.uid!==previousStaffUid)){progressState={snapshot:null,mode:'auto',cutoff:'',endDate:'',excluded:[],manual:[],temporary:[],edits:[],removedActual:[]};progressVerified=false;progressRefreshPending=false;}return progressOriginalAuth(event);};
 const progressOriginalSaveUi=updateServerSaveModeUi;
