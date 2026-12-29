@@ -345,6 +345,13 @@ function mockGateway(onState){
  const allModes=['btn-auto','btn-select','btn-manual','btn-guide','btn-first','btn-progress','btn-payment','btn-synchro'];
  assert.deepEqual(await visibleTabs(),allModes);
  await page.click('#btn-progress');assert.deepEqual(await visibleTabs(),allModes);
+ // Progress now loads the linked amounts automatically. Wait for that
+ // independent change before testing that preview/cancel leaves them intact.
+ await page.waitForFunction(()=>progressVerified&&!progressLoading&&FeeFinancialAuto.ready());
+ const previewDraft=()=>page.evaluate(()=>[currentTab,collectCalculatorState().selectRows[0].dates,collectAdjustmentItems(true)]);
+ const beforePreview=await previewDraft();
+ assert.deepEqual(beforePreview.slice(0,2),['progress',[1]]);
+ assert.deepEqual(beforePreview[2].map(r=>r.amount),[3000,93750,-200000,5000]);
  await page.click('#btn-synchro');
  await page.locator('#synchroTag').selectOption('dec');
  await page.waitForSelector('#synchroPrices input');
@@ -367,15 +374,15 @@ function mockGateway(onState){
  await page.setViewportSize({width:1440,height:1000});
  await page.evaluate(()=>window.changed=true);
  await page.click('#synchroApply');await page.waitForFunction(()=>document.getElementById('synchroHint').innerText.includes('시간표가 변경'));
- assert.deepEqual(await page.evaluate(()=>[currentTab,collectCalculatorState().selectRows[0].dates,getAdjustmentTotal()]),['progress',[1],3000]);
+ assert.deepEqual(await previewDraft(),beforePreview);
  await page.evaluate(()=>{window.changed=false;window.failDesk=true;});
  await page.click('#synchroQuery');await fill();
  await page.click('#synchroApply');await page.waitForFunction(()=>document.getElementById('synchroHint').innerText.includes('데스크 조회 실패'));
- assert.deepEqual(await page.evaluate(()=>[currentTab,collectCalculatorState().selectRows[0].dates,getAdjustmentTotal()]),['progress',[1],3000]);
+ assert.deepEqual(await previewDraft(),beforePreview);
  await page.evaluate(()=>{window.failDesk=false;window.pauseDesk=true;});
  await page.click('#synchroApply');await page.waitForFunction(()=>window.resumeDesk!==undefined);
  await page.keyboard.press('Escape');await page.evaluate(()=>{window.pauseDesk=false;window.resumeDesk();});
- assert.deepEqual(await page.evaluate(()=>[currentTab,collectCalculatorState().selectRows[0].dates,getAdjustmentTotal()]),['progress',[1],3000]);
+ assert.deepEqual(await previewDraft(),beforePreview);
  const apply=async(button)=>{
    await page.click(button);await fill();await page.click('#synchroApply');
    await page.waitForSelector('#synchroDialog',{state:'hidden'});
