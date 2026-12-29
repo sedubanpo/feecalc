@@ -3,8 +3,8 @@
 .financial-import-actions button { min-height:40px!important; font-size:13px!important }
 #adjustmentList .adjustment-source { grid-column:1/-1; margin-top:-5px; color:var(--work-muted,#526777); font-size:12px; font-weight:500 }
 #financialAutoSummary { overflow-wrap:anywhere; line-height:1.55 }
-/* The source-tagged controls still carry the saved draft. Automatic amounts
-   have one readable, non-editable presentation and separate manual adjustments. */
+/* The linked inputs serialize the draft. Only the verified opening editor
+   can replace an automatic amount, and receipts stay read-only. */
 #adjustmentArea:has(#financialAutoSummary[data-state]) #adjustmentList .adjustment-item:has(.adjustment-source),
 #adjustmentArea:has(#financialAutoSummary[data-state]) [data-manual-import] { display:none!important }
 #adjustmentArea:has(#financialAutoSummary[data-state]) #adjustmentList { margin-top:0 }
@@ -15,6 +15,23 @@
 #financialAutoSummary[data-state="ready"] small { font-size:12px; color:var(--work-muted,#526777) }
 #financialAutoSummary[data-state="ready"] strong { font-size:14px; white-space:nowrap }
 #financialAutoSummary[data-state="ready"] .ui-button { min-height:40px }
+.financial-line-actions { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end }
+#openingEditDialog { width:min(440px,calc(100vw - 24px)); box-sizing:border-box; word-break:keep-all }
+#openingEditDialog form { margin:0 }
+#openingEditHelp { color:var(--work-muted); margin:16px 0; font-size:13px; line-height:1.65 }
+.opening-fields { display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px }
+.opening-fields label { display:grid; gap:6px; min-width:0; font-size:13px; font-weight:700 }
+.opening-fields label span { position:relative }
+.opening-fields svg { position:absolute; width:18px; height:18px; left:10px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--work-muted) }
+.opening-fields :is(input,select) { width:100%; min-width:0; box-sizing:border-box; height:44px; padding:8px 12px; border:1px solid #bfced4; border-radius:8px; background:#fff; color:var(--work-ink); font:inherit; font-size:15px; font-weight:500 }
+.opening-fields select { padding-left:34px }
+.opening-fields input { text-align:right; font-variant-numeric:tabular-nums }
+.opening-fields input[aria-invalid="true"] { border-color:var(--work-red) }
+#openingEditDialog .temporary-footer { margin-top:20px; flex-wrap:wrap }
+#openingEditDialog .temporary-footer button { min-width:0; min-height:44px }
+#openingEditDialog #openingReset { margin-right:auto }
+#openingEditDialog button:disabled { opacity:.55; cursor:not-allowed }
+#openingEditDialog :is(button,select,input):focus-visible { outline:2px solid #175a8c; outline-offset:2px }
 #financialAutoSummary[data-state="error"]:not(:empty) { padding:15px; border:1px solid #e6d4ac; border-radius:8px; background:#fff9ed }
 #financialAutoSummary[data-state="error"] > strong { display:block; color:#734007; margin-bottom:6px }
 #financialAutoSummary[data-state="error"] p { margin:0 0 6px; color:#65451f }
@@ -89,9 +106,12 @@
  .financial-source-row > strong { grid-column:-2/-1; max-width:none; text-align:left }
  #financialAutoSummary[data-state="ready"] > div { grid-template-columns:minmax(0,1fr) auto; gap:6px 10px }
  #financialAutoSummary[data-state="ready"] > div > span { display:contents }
- #financialAutoSummary[data-state="ready"] small { grid-column:1; grid-row:2 }
+ #financialAutoSummary[data-state="ready"] small { grid-column:1/-1; grid-row:2 }
  #financialAutoSummary[data-state="ready"] strong { grid-column:2; grid-row:1; text-align:right }
- #financialAutoSummary[data-state="ready"] button { grid-column:2; grid-row:2; justify-self:end }
+ .financial-line-actions { grid-column:1/-1 }
+ .financial-line-actions button { flex:1 }
+ .opening-fields :is(input,select) { font-size:16px }
+ #openingEditDialog .temporary-footer button { padding:8px 12px }
  #adjustmentArea:has(#financialAutoSummary[data-state="ready"]) .financial-import-actions { width:auto }
  #adjustmentArea:has(#financialAutoSummary[data-state="ready"]) .financial-area-heading > div:first-child { flex:1; min-width:145px }
  #financialAutoSummary .ui-button,.financial-import-actions button { min-height:44px!important }
@@ -100,6 +120,8 @@
 }
 @media(max-width:380px) {
  #financialSourceDialog { padding:15px }
+ #openingEditDialog { padding:16px }
+ .opening-fields { grid-template-columns:1fr; gap:10px }
  #financialSourceDialog .temporary-footer:has(#financialSourceRetry) { flex-direction:column-reverse }
  #financialSourceDialog .temporary-footer:has(#financialSourceRetry) button { width:100% }
 }

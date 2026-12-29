@@ -3,9 +3,19 @@
     const sorted=value=>Array.isArray(value)?value.map(sorted).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,sorted(value[k])])):value;
     const pick=(value,keys)=>Object.fromEntries(keys.filter(k=>value?.[k]!==undefined).map(k=>[k,value[k]]));
     const clean=value=>Array.isArray(value)?value.map(clean):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).filter(([k])=>!['id','sourceIds','candidateKeys','fetchedAt','updatedAt','createdAt','fingerprint','sourceFingerprint','source','sourceMonth','origin','aliases','templateId'].includes(k)).map(([k,v])=>[k,clean(v)])):value;
+    function adjustmentContent(row){
+        const item=pick(row,['type','kind','label','amount']);
+        // Equal totals may reopen differently when only one record holds an
+        // explicit edit against the current verified balance.
+        const source=row?.source;
+        if(source?.provider==='intranet'&&Number.isFinite(source.editedAmount)&&source.editedAmount===row.amount){
+            item.openingEdit=pick(source,['id','originalAmount','fingerprint']);
+        }
+        return item;
+    }
     function content(payload,total,core=root.ProgressCore,today){
         const mode=payload.currentTab||'auto';
-        const result={schema:1,studentId:payload.studentId||'',studentName:String(payload.studentName||'').trim(),year:Number(payload.targetYear),month:Number(payload.targetMonth),mode,total:String(total||'').replace(/[,\s]/g,''),discount:Number(payload.discountRate||0),adjustment:Number(payload.adjustment||0),adjustments:(payload.adjustmentItems||[]).map(r=>pick(r,['type','kind','label','amount'])),siblingMode:!!payload.siblingMode,siblings:payload.siblingMode?payload.siblingRows||[]:[]};
+        const result={schema:1,studentId:payload.studentId||'',studentName:String(payload.studentName||'').trim(),year:Number(payload.targetYear),month:Number(payload.targetMonth),mode,total:String(total||'').replace(/[,\s]/g,''),discount:Number(payload.discountRate||0),adjustment:Number(payload.adjustment||0),adjustments:(payload.adjustmentItems||[]).map(adjustmentContent),siblingMode:!!payload.siblingMode,siblings:payload.siblingMode?payload.siblingRows||[]:[]};
         const rows={auto:'autoRows',select:'selectRows',manual:'manualRows',guide:'guideRows',first:'firstRows',history:'historyData',payment:'paymentRows',timetable:'ttRows',ai:'aiData'};
         if(mode==='progress'){
             if(!payload.progress?.snapshot||!core)throw Error('진행형 수업 정보를 확인할 수 없습니다. 다시 조회하세요.');

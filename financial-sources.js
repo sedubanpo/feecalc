@@ -32,7 +32,7 @@
   // the prior verified/failed state until both reads succeed for this search.
   const previous=signal&&{state:autoState,rows:[...automatic],nodes:[...summary.childNodes],help:help.textContent};
   clearAutomatic();
-  help.textContent='연동 금액은 내역에서 확인하고, 별도 조정만 직접 추가하세요.';
+  help.textContent='이월금·초과금은 이번 계산에서만 수정할 수 있습니다. 데스크 수납은 내역에서 확인하세요.';
   const token={generation:autoGeneration,key:autoKey(),studentId:matchedStudent()?.id,month:month(),progress};
   autoState={...token,status:'loading'};summary.dataset.state='loading';summary.textContent='이월·초과금과 데스크 수납을 함께 확인합니다.';
   signal?.addEventListener('abort',()=>{
@@ -100,8 +100,8 @@
     const {data,error}=await getSupabaseClient().rpc(provider==='desk'?'feecalc_desk_payments':'feecalc_intranet_opening',{p_student_id:token.studentId,p_month:token.month},{fresh:true});
     if(!valid(token))return null;
     if(error)throw Error(error.message||'조회 실패');
-    const items=C.automaticRows(data,{provider,studentId:token.studentId,month:token.month,targetMonth:token.month});
-    return {provider,data,items,line,label};
+    const snapshot=C.automaticSnapshot(data,{provider,studentId:token.studentId,month:token.month,targetMonth:token.month});
+    return {provider,data,line,label,key:token.key,...snapshot};
    }catch(error){throw Error(`${label} · ${error.message}`);}
   }));
   if(!valid(token))return false;
@@ -111,8 +111,15 @@
    if(!review)fail(token,error);
    throw error;
   }
-  const results=responses.map(r=>r.value),imports=results.flatMap(r=>r.items);
-  const previous=collectAdjustmentItems(true),signature=C.signature(imports);
+  const results=responses.map(r=>r.value),previous=collectAdjustmentItems(true);
+  const balance=results.find(r=>r.provider==='intranet');
+  const edits=previous.filter(item=>item.source?.provider==='intranet'&&item.source.editedAmount!==undefined);
+  if(edits.length===1&&C.matchesEdit(balance.opening?.source,edits[0])){
+   balance.items=[C.openingItem(balance.opening,edits[0].amount)];
+  }else if(edits.length){
+   balance.replaced=true;
+  }
+  const imports=results.flatMap(r=>r.items),signature=C.signature(imports);
   // Commit both sources together. A failed half must never look like a complete total.
   if(review){
    if(!review.isCurrent())return false;
@@ -131,30 +138,125 @@
    if(before!==after)change=`잔액·수납 합계가 바뀌었습니다. 이전 ${money(before)} → 현재 ${money(after)}`+
     (previous.some(item=>!item.source&&item.amount)?' · 직접 입력한 조정은 유지했습니다.':'');
    // Keep manual fields (including an in-progress edit) in place.
-   if(signature!==C.signature(previous)){
-    for(const row of [...el('adjustmentList').children])if(row._financialSource)row.remove();
-    for(const item of imports)addAdjustmentItem(item.label,item.amount,{kind:item.kind,source:item.source,silent:true});
-    syncLegacyAdjustmentInput();
-   }
+   if(signature!==C.signature(previous))replaceLinked(imports);
   }else setAdjustmentItems(C.reconcile(previous,imports));
   autoState={...token,status:'ready',signature,change};
   summary.dataset.state='ready';
-  for(const {provider,data,items,line,label} of results){
-   automatic.set(provider,{key:token.key,data,signature:C.signature(items)});
-   const amount=items.reduce((sum,r)=>sum+r.amount,0);
-   const description=document.createElement('span'),value=document.createElement('strong');
-   const campuses=[...new Set(items.map(item=>item.source.campus).filter(Boolean))];
-   const title=document.createElement('b'),detail=document.createElement('small');
-   const single=data.rows.length===1?data.rows[0]:null;
-   title.textContent=single?.label||`${Number(token.month.slice(5))}월 ${label}`;
-   detail.textContent=[...campuses,single?.date,single?.method,items.length?`${items.length}건 자동 반영`:single?'반영할 금액 없음':'등록 내역 없음'].filter(Boolean).join(' · ');
-   description.append(title,detail);
-   value.textContent=money(amount);value.className=amount<0?'negative':amount>0?'positive':'neutral';
-   const inspect=button('내역 확인',()=>open(provider,inspect,token.month,true));
-   inspect.setAttribute('aria-label',label+' 내역 확인');
-   line.replaceChildren(description,value,inspect);
+  for(const result of results){
+   automatic.set(result.provider,result);
+   renderLine(result);
   }
   FeeCalendar.commit();return true;
+ }
+ function replaceLinked(imports){
+  for(const row of [...el('adjustmentList').children])if(row._financialSource)row.remove();
+  for(const item of imports)addAdjustmentItem(item.label,item.amount,{kind:item.kind,source:item.source,silent:true});
+  syncLegacyAdjustmentInput();
+ }
+ function renderLine(result){
+  const {provider,data,items,line,label,opening}=result;
+  const amount=items.reduce((sum,r)=>sum+r.amount,0);
+  const description=document.createElement('span'),value=document.createElement('strong');
+  const campuses=[...new Set(items.map(item=>item.source.campus).filter(Boolean))];
+  const title=document.createElement('b'),detail=document.createElement('small');
+  const single=data.rows.length===1?data.rows[0]:null;
+  const edited=opening&&amount!==opening.amount;
+  title.textContent=edited?items[0].label:single?.label||`${Number(data.month.slice(5))}월 ${label}`;
+  const status=edited?`직접 수정 · 원본 ${money(opening.amount)}`:items.length?`${items.length}건 자동 반영`:single?'반영할 금액 없음':'등록 내역 없음';
+  detail.textContent=[...campuses,single?.date,single?.method,status].filter(Boolean).join(' · ');
+  if(result.replaced)detail.textContent+=' · 원본이 바뀌어 이전 수정액을 해제했습니다.';
+  description.append(title,detail);
+  value.textContent=money(amount);value.className=amount<0?'negative':amount>0?'positive':'neutral';
+  const inspect=button('내역 확인',()=>open(provider,inspect,data.month,true));
+  inspect.setAttribute('aria-label',label+' 내역 확인');
+  const actions=document.createElement('div');actions.className='financial-line-actions';
+  if(opening)actions.append(button('금액 수정',()=>editOpening(result,amount)));
+  actions.append(inspect);
+  line.replaceChildren(description,value,actions);
+ }
+ function editOpening(result,current){
+  if(!ready()||automatic.get('intranet')!==result)return;
+  active?.close();
+  const {opening,line}=result,key=context(),dialog=document.createElement('dialog');
+  dialog.id='openingEditDialog';dialog.className='draft-dialog';
+  dialog.setAttribute('aria-labelledby','openingEditTitle');
+  dialog.setAttribute('aria-describedby','openingEditContext openingEditHelp');
+  dialog.innerHTML=`
+   <form novalidate>
+    <div class="temporary-heading">
+     <div><h2 id="openingEditTitle">이월·초과금 수정</h2><p id="openingEditContext"></p></div>
+     <button type="button" class="temporary-close ui-button" aria-label="닫기">×</button>
+    </div>
+    <p id="openingEditHelp">이 계산과 저장본에만 적용됩니다. 인트라넷 원본은 그대로 유지됩니다.</p>
+    <div class="opening-fields">
+     <label>유형<span>${adjustmentIcon('carry')}<select id="openingKind">
+      <option value="carry">이월금 (−)</option><option value="extra">초과금 (+)</option>
+     </select></span></label>
+     <label>금액 (원)<input id="openingAmount" type="text" inputmode="decimal" required autocomplete="off" aria-describedby="openingError"></label>
+    </div>
+    <p id="openingError" class="draft-error" role="alert"></p>
+    <div class="financial-preview" aria-live="polite">
+     <div><span>자동으로 불러온 금액</span><strong id="openingOriginal"></strong></div>
+     <div><span>적용할 금액</span><strong id="openingPreview"></strong></div>
+    </div>
+    <div class="temporary-footer">
+     <button type="button" class="ui-button" id="openingReset">원래대로</button>
+     <button type="button" class="ui-button" id="openingCancel">취소</button>
+     <button type="submit" class="ui-button primary">적용</button>
+    </div>
+   </form>`;
+  document.body.append(dialog);active=dialog;
+  const field=el('openingAmount'),kind=el('openingKind'),error=el('openingError'),reset=el('openingReset');
+  const submit=dialog.querySelector('[type="submit"]');
+  el('openingEditContext').textContent=`${matchedStudent().name} · ${month()} 계산`;
+  function display(target,value){
+   target.textContent=value===null?'—':money(value);
+   target.className=value<0?'financial-negative':value>0?'financial-positive':'';
+  }
+  function preview(){
+   const raw=field.value.trim();
+   const amount=/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(raw)?Number(raw.replaceAll(',','')):NaN;
+   const value=amount<=1e10?(kind.value==='carry'?-amount:amount):null;
+   display(el('openingPreview'),value);
+   error.textContent=value===null?'유형을 선택하고 금액은 부호 없이 0원부터 100억 원까지 입력하세요.':'';
+   field.setAttribute('aria-invalid',String(value===null));
+   submit.disabled=value===null||value===current;
+   reset.disabled=value===opening.amount;
+   return value;
+  }
+  function fill(value){
+   field.value=String(Math.abs(value));
+   kind.value=value>0||value===0&&opening.amount>0?'extra':'carry';
+   updateKind();
+  }
+  function updateKind(){
+   kind.previousElementSibling.outerHTML=adjustmentIcon(kind.value);preview();
+  }
+  display(el('openingOriginal'),opening.amount);fill(current);
+  field.oninput=preview;kind.onchange=updateKind;
+  reset.onclick=()=>{fill(opening.amount);field.focus();field.select();};
+  el('openingCancel').onclick=dialog.querySelector('.temporary-close').onclick=()=>dialog.close();
+  dialog.querySelector('form').onsubmit=event=>{
+   event.preventDefault();
+   const value=preview();
+   if(value===null||value===current)return;
+   if(!dialog.open||context()!==key||!ready()||automatic.get('intranet')!==result){
+    error.textContent='학생이나 연동 내역이 바뀌었습니다. 닫고 다시 확인하세요.';return;
+   }
+   const item=C.openingItem(opening,value);
+   FeeCalendar.remember();
+   result.items=item?[item]:[];result.replaced=false;
+   const imports=[...result.items,...automatic.get('desk').items];
+   replaceLinked(imports);
+   // Validate the applied draft separately from the unmodified server snapshot.
+   autoState.signature=C.signature(imports);autoState.change='';
+   renderLine(result);dialog.close();FeeCalendar.commit();
+  };
+  dialog.addEventListener('close',()=>{
+   dialog.remove();
+   if(active===dialog){active=null;line.querySelector('button')?.focus({preventScroll:true});}
+  },{once:true});
+  dialog.showModal();field.focus();field.select();
  }
  function issue(){
   if(!autoState||autoState.key!==autoKey())return '';
@@ -263,7 +365,7 @@
    let reason=problem;
    if(!reason){
     try{
-     if(before?.signature!==C.signature(C.automaticRows(data,options(m))))reason='원본 내역이 바뀌었습니다.';
+     if(before?.signature!==C.automaticSnapshot(data,options(m)).signature)reason='원본 내역이 바뀌었습니다.';
     }catch(e){reason=e.message;}
    }
    if(!reason)return;
@@ -351,7 +453,8 @@
      title.append(campus);
     }
     meta.textContent=[row.date,row.method].filter(Boolean).join(' · ');
-    const reason=row.state==='applied'?(pendingReview?'이전 반영분 · 재조회 필요':'반영 완료'):row.reason;
+    const applied=row.appliedAmount===undefined?'반영 완료':`직접 수정 · 이번 계산에 ${money(row.appliedAmount)} 반영`;
+    const reason=row.state==='applied'?(pendingReview?'이전 반영분 · 재조회 필요':applied):row.reason;
     const detail=paired&&desk?(referenceOnly()?'':'미반영'):row.note;
     note.textContent=reason||detail;
     if(row.estimateAmount!==null&&row.amount===null)note.textContent+=' 미확인 청구를 제외한 잠정 합계입니다.';
