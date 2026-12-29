@@ -9,7 +9,7 @@ const server=http.createServer((req,res)=>{
  fs.readFile(file,(err,data)=>err?res.writeHead(404).end():res.writeHead(200,{'Content-Type':mime[path.extname(file)]}).end(data));
 });
 function mockGateway(onState){
- window.calls=[];
+ window.calls=[];window.writes=[];
  const tag={id:'dec',name:'26년-12월'};
  const lessons=[];
  const add=(day,subject,start,end,attr={})=>lessons.push({date:'2026-12-'+String(day).padStart(2,'0'),subject,
@@ -44,6 +44,8 @@ function mockGateway(onState){
   },
   rpc:async(rpc,p,options={})=>{
    if(rpc==='feecalc_students')return{data:[{id:'qa',name:'예시원',school:'검증중',grade:'2'},{id:'other',name:'예시준'}]};
+   if(rpc==='feecalc_get_record')return{data:structuredClone(window.januaryRecord)};
+   if(rpc==='feecalc_save_record'||rpc==='feecalc_update_record')writes.push(rpc);
    if(rpc==='feecalc_progress'){
     const data={studentId:p.p_student_id,month:p.p_month,lessons:[]};
     if(!window.priceCase||p.p_month!=='2026-12'||p.p_student_id!=='qa')return{data};
@@ -65,10 +67,13 @@ function mockGateway(onState){
     return{data};
    }
    if(['feecalc_desk_payments','feecalc_intranet_opening'].includes(rpc)){
+    if(!options.fresh)throw Error('Expected fresh financial data');
     (window.fundsLog??=[]).push([rpc,p.p_student_id,p.p_month]);
     if(window.failDesk&&rpc==='feecalc_desk_payments')return{error:{message:'데스크 조회 실패'}};
     if(window.pauseDesk&&rpc==='feecalc_desk_payments')await new Promise(r=>window.resumeDesk=r);
     const row=(id,label,amount,kind='other')=>({id,label,amount,kind,fingerprint:'a'.repeat(64)});
+    if(window.carry!=null)return{data:{studentId:p.p_student_id,month:p.p_month,
+      rows:rpc==='feecalc_desk_payments'?[]:[row('carry','12월 이월금',window.carry,'carry')]}};
     const rows=rpc==='feecalc_desk_payments'?[row('paid','납부',-200000),row('refund','환불',5000)]:[row('carry','전월 초과금',93750,'extra')];
     return{data:{studentId:p.p_student_id,month:p.p_month,rows}};
    }
@@ -172,7 +177,9 @@ function mockGateway(onState){
  assert.match(await page.innerText('#workAmount'),/2,058,750/);
  assert.equal(await page.locator('#workCalendar .calendar-event').count(),24);
  assert.equal(await page.locator('#workCalendar [data-day="1"] .calendar-event').count(),0);
+ await page.evaluate(()=>{window.monthlyDraft=collectCalculatorState();});
  await page.click('#undoCalendar');
+ await page.waitForFunction(()=>FeeFinancialAuto.ready());
  assert.deepEqual(await page.evaluate(()=>[FeeCalendar.synchro().weeks,FeeCalendar.activeLessons().length]),[[2,4],12]);
  console.log('PASS next year via calculator, 24 lessons / 64h / 16 days, blank week, multiple weeks, mobile, 10% discount, monthly adjustments once, notice and undo');
  const rates=page.locator('#synchroPrices'),priceRow=name=>rates.locator('.synchro-price').filter({hasText:name});
@@ -242,6 +249,92 @@ function mockGateway(onState){
  await page.evaluate(()=>{window.priceCase=null;window.resumePrice();});
  assert.equal(await page.locator('#synchroPrices input').count(),0);
  console.log('PASS previous month exact rates, competing choices, manual edit, mobile, year boundary, failed/rejected reads, fresh price check and stale response');
+ // A stored January draft should recheck both sources without touching saved tuition rates.
+ const restoreReads=await page.evaluate(()=>{
+   const payload=structuredClone(monthlyDraft);
+   payload.adjustmentItems.push({label:'직접 조정',amount:5000,kind:'other'});
+   window.januaryRecord={recordId:'jan',savedAt:'2026-12-28T10:00:00Z',totalText:'2,063,750원',payload};
+   serverRecordHistory=[mapRecordRow(januaryRecord)];renderServerRecordList();
+   window.carry=-140000;window.pauseDesk=true;
+   return fundsLog.length;
+ });
+ await page.click('.record-open-btn');await page.locator('.record-preview .record-edit:enabled').waitFor();
+ assert.equal(await page.evaluate(()=>fundsLog.length),restoreReads);
+ await page.click('.record-preview .record-edit');await page.waitForSelector('.record-preview',{state:'hidden'});
+ await page.click('#viewNotice');
+ assert.equal(await page.innerText('#dispSubtotal'),'+2,400,000원');
+ assert.match(await page.innerText('#dispTotal'),/잔액·수납 확인 중/);
+ assert.equal(await page.evaluate(()=>fundsLog.length),restoreReads+2);
+ assert.equal(await page.evaluate(()=>getAdjustmentTotal()),-96250);
+ const outputs=page.locator('#saveNoticeImage,#copyNoticeImage,[onclick="copyGeneratedText()"],[onclick^="saveServerRecord("]');
+ const locked=async value=>assert.deepEqual(await outputs.evaluateAll(nodes=>nodes.map(n=>n.disabled)),Array(5).fill(value));
+ await locked(true);await shot('restored-pending');
+ await page.evaluate(()=>{window.pauseDesk=false;resumeDesk();delete window.resumeDesk;});
+ await page.waitForFunction(()=>FeeFinancialAuto.ready());
+ await locked(false);
+ assert.equal(await page.innerText('#dispTotal'),'2,025,000원');
+ assert.match(await page.inputValue('#generatedTextArea'),/2,025,000원/);
+ assert.equal(await page.evaluate(()=>getAdjustmentTotal()),-135000);
+ assert.equal(await page.evaluate(()=>currentLoadedRecordId),'jan');
+ assert.equal(await page.evaluate(()=>FeeCalendar.activeLessons().length),24);
+ assert.equal(await page.evaluate(()=>fundsLog.length),restoreReads+2);
+ assert.match(await page.innerText('#noticeFundsWarning'),/이전 −101,250원 → 현재 −140,000원.*직접 입력/);
+ assert.equal(await page.locator('#serverInsertButton').getAttribute('title'),null);
+ assert.doesNotMatch(await page.inputValue('#generatedTextArea'),/잔액·수납 합계/);
+ await shot('restored-verified');
+ await page.evaluate(()=>{window.failDesk=true;window.carry=-170000;applyCalculatorState(collectCalculatorState());});
+ await page.click('#viewNotice');
+ await page.waitForFunction(()=>document.getElementById('financialAutoSummary').dataset.state==='error');
+ assert.equal(await page.innerText('#dispSubtotal'),'+2,400,000원');
+ assert.match(await page.innerText('#noticeControls'),/데스크 조회 실패/);
+ assert.doesNotMatch(await page.innerText('#dispTotal'),/단가|조건/);
+ await locked(true);await shot('restored-failure');
+ await page.setViewportSize({width:375,height:812});
+ assert.ok(await page.locator('#noticeFundsWarning').evaluate(n=>n.scrollWidth<=n.clientWidth+1&&n.getBoundingClientRect().right<=innerWidth+1));
+ await shot('restored-failure-mobile');
+ await page.setViewportSize({width:1440,height:1000});
+ await page.evaluate(async()=>{await saveServerRecord('insert');await copyGeneratedText();await downloadImage();});
+ assert.deepEqual(await page.evaluate(()=>[getAdjustmentTotal(),fundsLog.length,writes.length]),[-135000,restoreReads+4,0]);
+ await page.evaluate(()=>window.failDesk=false);
+ await page.getByRole('button',{name:'잔액·수납 다시 확인',exact:true}).click();
+ await page.waitForFunction(()=>FeeFinancialAuto.ready());
+ await locked(false);
+ assert.equal(await page.innerText('#dispTotal'),'1,995,000원');
+ assert.equal(await page.evaluate(()=>fundsLog.length),restoreReads+6);
+ await page.evaluate(()=>{
+    const draft=collectCalculatorState();
+    draft.selectRows[0].rateKnown=false;
+    applyCalculatorState(draft);FeeCalendar.navigate('notice');
+ });
+ await page.waitForFunction(()=>FeeFinancialAuto.ready());
+ assert.match(await page.innerText('#dispTotal'),/단가/);
+ await locked(true);
+ await page.evaluate(()=>{window.pauseDesk=true;applyCalculatorState(monthlyDraft);});
+ await page.waitForFunction(()=>!!window.resumeDesk);
+ await page.evaluate(()=>{
+    window.pauseDesk=false;window.carry=null;
+    applyCalculatorState({version:8,studentId:'qa',studentName:'예시원',currentTab:'select',targetYear:2027,targetMonth:1,
+      adjustmentItems:[{label:'다른 초안',amount:7000,kind:'other'}]});
+    resumeDesk();delete window.resumeDesk;
+ });
+ await page.waitForFunction(()=>!document.querySelector('#synchroSource:not([hidden])'));
+ assert.deepEqual(await page.evaluate(()=>[getAdjustmentTotal(),FeeFinancialAuto.ready(),writes.length]),[7000,false,0]);
+ // A progress query supersedes the timetable lookup. Cancelling progress
+ // must not restore the superseded request as a permanently pending check.
+ await page.evaluate(()=>{window.pauseDesk=true;window.carry=-100000;applyCalculatorState(monthlyDraft);});
+ await page.waitForFunction(()=>!!window.resumeDesk);
+ await page.evaluate(()=>{
+   window.oldCheck=window.resumeDesk;delete window.resumeDesk;
+   window.carry=-200000;switchTab('progress');
+ });
+ await page.waitForFunction(()=>!!window.resumeDesk);
+ await page.evaluate(()=>{
+   window.pauseDesk=false;window.carry=-300000;switchTab('select');
+ });
+ await page.waitForFunction(()=>FeeFinancialAuto.ready());
+ await page.evaluate(()=>{oldCheck();resumeDesk();delete window.resumeDesk;window.carry=null;});
+ assert.deepEqual(await page.evaluate(()=>[getAdjustmentTotal(),FeeFinancialAuto.ready(),writes.length]),[-300000,true,0]);
+ console.log('PASS saved January preview, automatic fresh pairing, protected subtotal, retry in notice, missing rate and superseded drafts and lookups');
  await page.evaluate(()=>{
    applyCalculatorState({version:8,currentTab:'payment',studentId:'qa',studentName:'예시원',targetYear:2026,targetMonth:12,
      adjustmentItems:[{label:'조정',amount:3000,kind:'other'}],
@@ -304,7 +397,7 @@ function mockGateway(onState){
  assert.match(await page.inputValue('#generatedTextArea'),/1,801,750/);
  await page.evaluate(()=>{const p=collectCalculatorState();FeeCalendar.navigate('calculate');applyCalculatorState(p);});
  assert.equal(await page.evaluate(()=>FeeCalendar.activeLessons().length),19);
- await page.click('#synchroFunds');await page.waitForFunction(()=>FeeFinancialAuto.ready());
+ await page.waitForFunction(()=>FeeFinancialAuto.ready());
  assert.equal(await page.evaluate(()=>getAdjustmentTotal()),-98250);
  await page.evaluate(()=>window.other=true);await page.click('#synchroReload');
  await page.waitForFunction(()=>document.getElementById('synchroStatus').innerText.includes('일치하지'));
