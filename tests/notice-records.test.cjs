@@ -13,6 +13,17 @@ test('same total with different lesson, discount, adjustment or student is a new
   const next=clone(payload);change(next);assert.notEqual(key(payload),key(next));
  }
 });
+test('a deliberate opening edit cannot be deduplicated against an old automatic amount',()=>{
+ const prior=clone(payload);
+ prior.adjustmentItems=[{label:'11월 초과금',kind:'extra',amount:25000,
+  source:{provider:'intranet',id:'opening:2026-12',originalAmount:25000,fingerprint:'a'.repeat(64)}}];
+ const edited=clone(prior);
+ Object.assign(edited.adjustmentItems[0].source,{originalAmount:30000,editedAmount:25000,fingerprint:'b'.repeat(64)});
+ assert.notEqual(key(prior),key(edited));
+ const again=clone(edited);assert.equal(key(again),key(edited));
+ again.adjustmentItems[0].source.fingerprint='c'.repeat(64);
+ assert.notEqual(key(again),key(edited));
+});
 test('lesson ordering does not change equality, independent equal sessions remain counted',()=>{
  const a=clone(payload);a.progress.snapshot.lessons.push({...lesson,id:'two',date:'2026-12-03'});const b=clone(a);b.progress.snapshot.lessons.reverse();assert.equal(key(a),key(b));assert.notEqual(key(a),key(payload));
 });

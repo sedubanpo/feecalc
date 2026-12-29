@@ -85,3 +85,42 @@ test('a blocked receipt is never selectable or rounded down to zero, even with a
  assert.match(C.recovery('수납 연결을 확인하세요.'),/학생/);
  assert.equal(C.recovery('가상 오류'),'');
 });
+
+test('only an explicit edit to the same verified opening can survive refresh',()=>{
+ const context={provider:'intranet',studentId:'one',month:'2027-01',targetMonth:'2027-01'};
+ const original={id:'opening:2027-01',amount:-398125,kind:'carry',label:'12월 이월금',fingerprint:'a'.repeat(64)};
+ const data={studentId:'one',month:context.month,rows:[original]};
+ const {opening,signature}=C.automaticSnapshot(data,context);
+ assert.equal(signature,C.signature([opening]));
+ for(const [value,kind,label] of [[-370000,'carry','12월 이월금'],[0,'other','12월 잔액'],[7000.5,'extra','12월 초과금']]){
+  const item=C.openingItem(opening,value);
+  assert.deepEqual([item.kind,item.label,item.amount],[kind,label,value]);
+  assert.equal(item.source.originalAmount,original.amount);
+  assert.equal(C.provenance(JSON.parse(JSON.stringify(item.source))).editedAmount,value);
+  assert.equal(C.matchesEdit(opening.source,item),true);
+  assert.notEqual(signature,C.signature([item]));
+  assert.equal(C.review(data,context,[item])[0].appliedAmount,value);
+  assert.equal(C.review(data,context,[item])[0].state,'applied');
+  assert.deepEqual(C.automaticSnapshot(data,context).opening,opening);
+  for(const patch of [{studentId:'other'},{id:'new'},{month:'2027-02'},{targetMonth:'2026-12'},
+    {fingerprint:'b'.repeat(64)},{originalAmount:0},{provider:'desk'},{editedAmount:null},{editedAmount:value+1}]){
+   assert.equal(C.matchesEdit(opening.source,{...item,source:{...item.source,...patch}}),false);
+  }
+  assert.equal(C.matchesEdit(opening.source,{...item,source:opening.source}),false);
+  assert.equal(C.matchesEdit(opening.source,{...item,kind:'unknown'}),false);
+ }
+ assert.deepEqual(C.openingItem(opening,-398125),opening);
+ assert.equal(opening.source.editedAmount,undefined);
+ for(const value of [null,NaN,Infinity,'',1e11])assert.throws(()=>C.openingItem(opening,value));
+ const desk={...opening,source:{...opening.source,provider:'desk',editedAmount:200}};
+ assert.equal(C.provenance(desk.source).editedAmount,undefined);
+ assert.throws(()=>C.openingItem(desk,1));
+ assert.equal(C.automaticSnapshot({...data,rows:[]},context).opening,null);
+ assert.equal(C.automaticSnapshot(data,{...context,provider:'desk'}).opening,null);
+ assert.throws(()=>C.automaticSnapshot({...data,unresolved:1},context));
+ const zero=C.automaticSnapshot({...data,rows:[{...original,amount:0,kind:'other',label:'12월 잔액'}]},context);
+ assert.deepEqual(zero.items,[]);
+ assert.equal(C.openingItem(zero.opening,0),null);
+ assert.equal(C.openingItem(zero.opening,-5000).label,'12월 이월금');
+ assert.notEqual(zero.signature,C.signature([]));
+});

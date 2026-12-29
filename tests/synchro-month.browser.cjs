@@ -45,7 +45,11 @@ function mockGateway(onState){
   rpc:async(rpc,p,options={})=>{
    if(rpc==='feecalc_students')return{data:[{id:'qa',name:'예시원',school:'검증중',grade:'2'},{id:'other',name:'예시준'}]};
    if(rpc==='feecalc_get_record')return{data:structuredClone(window.januaryRecord)};
-   if(rpc==='feecalc_save_record'||rpc==='feecalc_update_record')writes.push(rpc);
+   if(rpc==='feecalc_save_record'||rpc==='feecalc_update_record'){
+    writes.push(rpc);
+    window.mockSaved=JSON.parse(JSON.stringify(p));
+    return {data:{recordId:'jan-edited',savedAt:'2026-12-29T10:00:00Z'}};
+   }
    if(rpc==='feecalc_progress'){
     const data={studentId:p.p_student_id,month:p.p_month,lessons:[]};
     if(!window.priceCase||p.p_month!=='2026-12'||p.p_student_id!=='qa')return{data};
@@ -335,6 +339,49 @@ function mockGateway(onState){
  await page.evaluate(()=>{oldCheck();resumeDesk();delete window.resumeDesk;window.carry=null;});
  assert.deepEqual(await page.evaluate(()=>[getAdjustmentTotal(),FeeFinancialAuto.ready(),writes.length]),[-300000,true,0]);
  console.log('PASS saved January preview, automatic fresh pairing, protected subtotal, retry in notice, missing rate and superseded drafts and lookups');
+ // A local edit replaces the automatic amount even if the new amount is zero.
+ await page.evaluate(()=>{window.carry=-398125;applyCalculatorState(januaryRecord.payload);FeeCalendar.navigate('calculate');});
+ await page.waitForFunction(()=>FeeFinancialAuto.ready());
+ const balanceEdit=page.getByRole('button',{name:'금액 수정',exact:true});
+ const saveBalance=page.locator('#openingEditDialog [type="submit"]');
+ await balanceEdit.click();await page.fill('#openingAmount','370000');
+ assert.equal(await page.inputValue('#openingKind'),'carry');
+ assert.equal(await page.innerText('#openingOriginal'),'−398,125원');
+ assert.equal(await page.innerText('#openingPreview'),'−370,000원');
+ await shot('opening-editor');await saveBalance.click();
+ assert.equal(await page.evaluate(()=>getAdjustmentTotal()),-365000);
+ assert.match(await page.innerText('#workAmount'),/1,795,000원/);
+ assert.match(await page.innerText('#financialAutoSummary'),/직접 수정 · 원본 −398,125원/);
+ await shot('opening-edited');
+ await page.click('#viewNotice');await locked(false);
+ assert.equal(await page.innerText('#dispTotal'),'1,795,000원');
+ assert.match(await page.inputValue('#generatedTextArea'),/12월 이월금.*370,000원/);
+ assert.doesNotMatch(await page.inputValue('#generatedTextArea'),/398,125|직접 수정/);
+ await page.click('#returnWork');await page.click('#undoCalendar');
+ await page.waitForFunction(()=>FeeFinancialAuto.ready());
+ assert.equal(await page.evaluate(()=>getAdjustmentTotal()),-393125);
+ await page.setViewportSize({width:375,height:812});
+ await balanceEdit.click();await page.fill('#openingAmount','0');await shot('opening-editor-mobile');
+ assert.ok(await page.locator('#openingEditDialog').evaluate(n=>n.scrollWidth<=n.clientWidth+1&&n.getBoundingClientRect().right<=innerWidth));
+ await saveBalance.click();
+ assert.ok(await page.locator('#financialAutoSummary').evaluate(n=>n.scrollWidth<=n.clientWidth+1&&n.getBoundingClientRect().right<=innerWidth));
+ assert.equal(await page.evaluate(()=>getAdjustmentTotal()),5000);
+ await shot('opening-zero-mobile');
+ await page.setViewportSize({width:1440,height:1000});
+ await page.click('#serverInsertButton');
+ await page.waitForFunction(()=>!serverSavePending&&currentLoadedRecordId==='jan-edited');
+ assert.deepEqual(await page.evaluate(()=>[writes,mockSaved.p_total_text]),[['feecalc_save_record'],'2,165,000원']);
+ await page.evaluate(()=>{window.pauseDesk=true;applyCalculatorState(mockSaved.p_payload);});
+ await page.waitForFunction(()=>!!window.resumeDesk);
+ assert.equal(await balanceEdit.count(),0);
+ await page.evaluate(()=>{window.pauseDesk=false;resumeDesk();delete window.resumeDesk;});
+ await page.waitForFunction(()=>FeeFinancialAuto.ready());
+ assert.equal(await page.evaluate(()=>getAdjustmentTotal()),5000);
+ assert.doesNotMatch(await page.inputValue('#generatedTextArea'),/398,125|12월 이월금/);
+ await balanceEdit.click();await page.click('#openingReset');await saveBalance.click();
+ assert.equal(await page.evaluate(()=>getAdjustmentTotal()),-393125);
+ await page.evaluate(()=>{window.carry=null;});
+ console.log('PASS January draft opening edit, notice, undo, mobile, zero, restore and reset');
  await page.evaluate(()=>{
    applyCalculatorState({version:8,currentTab:'payment',studentId:'qa',studentName:'예시원',targetYear:2026,targetMonth:12,
      adjustmentItems:[{label:'조정',amount:3000,kind:'other'}],

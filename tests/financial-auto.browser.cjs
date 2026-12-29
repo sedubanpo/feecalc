@@ -45,14 +45,64 @@ const root=path.resolve(__dirname,'..');
   assert.equal(Number(info.total.replace(/[^\d.-]/g,'')),info.base+51250);assert.match(info.text,/11월 초과금.*93,750/);assert.ok(info.calls.every(x=>x.options.fresh===true&&x.p.p_month==='2026-12'));
   await load();await ready();assert.equal((await items()).length,4);assert.equal(await page.evaluate(()=>testWrites.length),0);
  });
+ const edit=page.getByRole('button',{name:'금액 수정',exact:true});
+ const applyEdit=page.locator('#openingEditDialog [type="submit"]');
+ await check('edit the verified opening alone, keep receipts and manual rows intact, and recheck the raw source',async()=>{
+  const before=await items();
+  assert.equal(await edit.count(),1);
+  await edit.click();
+  assert.equal(await page.inputValue('#openingKind'),'extra');
+  assert.equal(await page.inputValue('#openingAmount'),'93750');
+  for(const invalid of ['','-1','1,2','1e5','10000000001']){
+   await page.fill('#openingAmount',invalid);assert.ok(await applyEdit.isDisabled());
+  }
+  await page.fill('#openingAmount','10,000.5');
+  assert.equal(await page.innerText('#openingPreview'),'+10,000.5원');
+  await page.click('#openingCancel');
+  assert.deepEqual(await items(),before);
+  await edit.click();await page.selectOption('#openingKind','carry');
+  await page.fill('#openingAmount','10,000.5');await applyEdit.click();await ready();
+  const rows=await items(),opening=rows.find(r=>r.source?.provider==='intranet');
+  const others=list=>list.filter(r=>r.source?.provider!=='intranet');
+  assert.deepEqual(others(rows),others(before));assert.equal(rows.length,4);
+  assert.equal(opening.source.originalAmount,93750);assert.equal(opening.source.editedAmount,-10000.5);
+  assert.equal(opening.kind,'carry');assert.equal(opening.amount,-10000.5);
+  assert.equal(await page.evaluate(()=>getAdjustmentTotal()),-52500.5);
+  assert.match(await page.inputValue('#generatedTextArea'),/11월 이월금.*10,000.5/);
+  assert.doesNotMatch(await page.inputValue('#generatedTextArea'),/93,750|직접 수정/);
+  await page.getByRole('button',{name:'이월·초과금 내역 확인'}).click();
+  assert.match(await page.innerText('#financialSourceRows'),/직접 수정.*−10,000.5원/);
+  assert.match(await page.innerText('#financialSourceRows'),/\+93,750원/);
+  await page.click('#financialSourceReload');
+  await page.waitForFunction(()=>!document.getElementById('financialSourceReload').disabled);
+  assert.equal(await page.isVisible('#financialSourceRetry'),false);
+  await page.click('#financialSourceCancel');await ready();
+  await load();await ready();assert.deepEqual(await items(),rows);
+  await edit.click();await page.click('#openingReset');await applyEdit.click();
+  assert.deepEqual(await items(),before);
+  await edit.click();await page.fill('#openingAmount','30000');await applyEdit.click();
+  assert.match(await page.inputValue('#generatedTextArea'),/11월 초과금.*30,000/);
+  await page.evaluate(()=>testFinancial['2026-12'].feecalc_intranet_opening.rows[0].fingerprint='d'.repeat(64));
+  await load();await ready();
+  assert.match(await page.innerText('#financialAutoSummary'),/원본이 바뀌어 이전 수정액을 해제/);
+  assert.equal(await page.evaluate(()=>getAdjustmentTotal()),51250);
+ });
  await check('changed and deleted receipts replace previous imports; zero opening removes it',async()=>{
   await page.evaluate(()=>{testFinancial['2026-12'].feecalc_desk_payments.rows=[{id:'payment',label:'12월 납부 정정',amount:-30000,kind:'other',fingerprint:'b'.repeat(64)}];testFinancial['2026-12'].feecalc_intranet_opening.rows[0].amount=0;});
   await load();await ready();const rows=await items();assert.equal(rows.length,2);assert.equal(rows.reduce((n,r)=>n+r.amount,0),-27500);
  });
+ await check('a verified zero can be adjusted and reset without inventing a second adjustment',async()=>{
+  const previous=await items();
+  await edit.click();await page.fill('#openingAmount','300');await applyEdit.click();
+  assert.equal(await page.evaluate(()=>getAdjustmentTotal()),-27800);
+  await load();await ready();assert.equal((await items()).length,3);
+  await edit.click();await page.click('#openingReset');await applyEdit.click();
+  assert.deepEqual(await items(),previous);
+ });
  await check('failure is atomic and blocks saving, including after mode switch; retry recovers',async()=>{
   await page.evaluate(()=>{testFinancial['2026-12'].feecalc_desk_payments.rows[0].amount=-40000;testError='feecalc_intranet_opening';});
   await load();assert.equal((await items()).find(r=>r.source)?.amount,-30000);assert.equal(await page.evaluate(()=>progressReady()),false);
-  assert.match(await page.locator('#financialAutoSummary').innerText(),/자동 반영 미완료/);
+  assert.match(await page.locator('#financialAutoSummary').innerText(),/자동 반영 미완료/);assert.equal(await edit.count(),0);
   await page.evaluate(async()=>{await saveServerRecord('insert');switchTab('auto');await saveServerRecord('insert');});assert.equal(await page.evaluate(()=>testWrites.length),0);
   await page.evaluate(()=>{switchTab('progress');testError='';});await page.getByRole('button',{name:'수업·잔액·수납 다시 불러오기',exact:true}).click();await ready();assert.equal((await items()).find(r=>r.source)?.amount,-40000);
  });
@@ -71,7 +121,10 @@ const root=path.resolve(__dirname,'..');
   assert.equal(await page.evaluate(()=>progressReady()),false);await release();await ready();assert.equal((await items()).filter(r=>r.source).length,2);
  });
  await check('December to January clears linked rows even when manual adjustments are kept',async()=>{
+  await edit.click();await page.fill('#openingAmount','12500');await applyEdit.click();
+  await edit.click();
   await page.evaluate(()=>{progressState.mode='auto';renderProgress();testHold=true;prepareNextMonthCalculation({clearAdjustments:false});});
+  assert.equal(await page.isVisible('#openingEditDialog'),false);
   await page.waitForFunction(()=>testRelease.length===2);assert.equal(await page.evaluate(()=>progressMonth()),'2027-01');assert.deepEqual((await items()).map(r=>r.label),['직접 조정']);assert.equal(await page.evaluate(()=>progressReady()),false);
   await release();await ready();const rows=await items();assert.equal(rows.reduce((n,r)=>n+r.amount,0),-27500);assert.ok(rows.filter(r=>r.source).every(r=>r.source.month==='2027-01'&&r.source.targetMonth==='2027-01'));
  });
