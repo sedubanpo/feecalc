@@ -19,9 +19,22 @@ function mockGateway(onState){
  for(const day of [5,12,19,26])add(day,'과학',19,22);
  for(const day of [6,13,20,27]){add(day,'국어',15,17);add(day,'영어',20,22);}
  add(21,'수학',17,20,{source:'one_off'});add(22,'수학',17,21,{source:'one_off',holiday:true});
+ // A new year's first week has no classes. Two sessions on Tue/Thu, each with its own rate.
+ const january=[];
+ for(const first of [4,11,18,25]){
+   for(const [offset,subject,start,end,type] of [[0,'수학',14,17],[1,'과학',17,20],[1,'영어',20,22,'1:1'],
+      [2,'수학',17,20],[3,'국어',17,19,'1:1'],[3,'사문',19,22]]){
+     january.push({date:'2027-01-'+String(first+offset).padStart(2,'0'),subject,start:start+':00',end:end+':00',
+       teacher:'예시',type:type||'개별정규',source:'recurring'});
+   }
+ }
  const gateway={
   synchroMonth:async(args)=>{
    calls.push(args);
+   if(args.month==='2027-01'){
+     const jan={id:'jan',name:'#27년-1월'};
+     return {studentId:args.studentId,month:args.month,tags:[jan],tag:jan,lessons:window.empty?[]:january};
+   }
    const result={...args,tags:[tag],tag,lessons};
    if(window.pause)await new Promise(r=>window.resumeQuery=r);
    if(window.choose&&!args.tagId)return {...result,chooseTag:true};
@@ -33,6 +46,7 @@ function mockGateway(onState){
    if(rpc==='feecalc_students')return{data:[{id:'qa',name:'예시원',school:'검증중',grade:'2'},{id:'other',name:'예시준'}]};
    if(rpc==='feecalc_progress')return{data:{studentId:p.p_student_id,month:p.p_month,lessons:[]}};
    if(['feecalc_desk_payments','feecalc_intranet_opening'].includes(rpc)){
+    (window.fundsLog??=[]).push([rpc,p.p_student_id,p.p_month]);
     if(window.failDesk&&rpc==='feecalc_desk_payments')return{error:{message:'데스크 조회 실패'}};
     if(window.pauseDesk&&rpc==='feecalc_desk_payments')await new Promise(r=>window.resumeDesk=r);
     const row=(id,label,amount,kind='other')=>({id,label,amount,kind,fingerprint:'a'.repeat(64)});
@@ -57,6 +71,91 @@ function mockGateway(onState){
  await page.route('**/auth-client.mjs*',r=>r.fulfill({contentType:'text/javascript',body:'export const initializeAuth='+mockGateway.toString()}));
  await page.goto(process.env.TEST_URL||'http://127.0.0.1:'+server.address().port+'/',{waitUntil:'networkidle'});
  await page.waitForFunction(()=>registryState==='ready');
+ // Start in the ordinary calculation pane and use only staff-visible controls to create the advance bill.
+ assert.equal(await page.evaluate(()=>currentTab),'auto');
+ await page.click('#synchroOpen');
+ assert.equal(await page.isVisible('#synchroDialog'),false);
+ assert.equal(await page.evaluate(()=>calls.length),0);
+ await page.fill('#studentName','예시원');
+ await page.getByRole('button',{name:'계산 월 다음 달',exact:true}).click();
+ await page.fill('#discountRate','10');
+ await shot('entry');
+ await page.evaluate(()=>window.empty=true);
+ await page.click('#synchroOpen');
+ await page.waitForSelector('#synchroCalendar');
+ assert.match(await page.innerText('#synchroStatus'),/등록된 수업이 없습니다/);
+ assert.equal(await page.isDisabled('#synchroApply'),true);
+ assert.equal(await page.locator('.synchro-date.no-class').count(),31);
+ await page.evaluate(()=>window.empty=false);
+ await page.click('#synchroQuery');await page.waitForSelector('#synchroPrices input');
+ assert.match(await page.innerText('#synchroWho'),/예시원.*2027년 1월/);
+ assert.match(await page.innerText('#synchroStatus'),/16일 · 수업 24건 · 64시간 · 수업 없음 15일/);
+ assert.equal(await page.locator('.synchro-date.no-class').count(),15);
+ assert.equal(await page.locator('.synchro-date.class-date').count(),16);
+ assert.equal(await page.locator('#synchroLessons input:checked').count(),24);
+ await shot('january');
+ await page.click('#synchroWeek');
+ const week=n=>page.locator(`#synchroCalendar input[value="${n}"]`);
+ assert.equal(await week(1).isDisabled(),true);
+ assert.equal(await page.isDisabled('#synchroApply'),true);
+ await week(2).check();assert.match(await page.innerText('#synchroTotals'),/4일 · 6건 · 16시간/);
+ await week(4).check();
+ assert.equal(await page.locator('#synchroLessons input:visible').count(),12);
+ assert.match(await page.innerText('#synchroTotals'),/8일 · 12건 · 32시간/);
+ assert.equal(await page.isDisabled('#synchroApply'),true);
+ await shot('weeks');
+ await page.setViewportSize({width:375,height:812});await shot('weeks-mobile');
+ assert.equal(await page.locator('.synchro-content').evaluate(n=>n.scrollWidth-n.clientWidth),0);
+ await week(2).uncheck();
+ assert.equal(await page.locator('#synchroLessons input:checked').count(),6);
+ await page.click('#synchroToggle');
+ assert.equal(await page.locator('#synchroLessons input:checked').count(),0);
+ await page.click('#synchroMonth');
+ assert.equal(await page.locator('#synchroLessons input:checked').count(),18);
+ await page.click('#synchroWeek');await page.click('#synchroToggle');await week(2).check();
+ await page.click('#synchroFindRate');
+ assert.equal(await page.locator('#synchroPrices input:focus').count(),1);
+ await page.setViewportSize({width:1440,height:1000});
+ const enterRates=async()=>{
+   const prices=page.locator('#synchroPrices input:visible');
+   assert.equal(await prices.count(),5);
+   for(let i=0;i<5;i++)await prices.nth(i).fill('100,000');
+ };
+ const commit=async()=>{
+   await page.click('#synchroApply');
+   await page.waitForSelector('#synchroDialog',{state:'hidden'});
+   await page.waitForFunction(()=>currentTab==='select'&&FeeFinancialAuto.ready());
+ };
+ await enterRates();
+ await page.click('#synchroQuery');
+ await page.waitForSelector('#synchroPrices input');
+ assert.equal(await page.locator('#synchroWeek').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.isVisible('#synchroFindRate'),false);
+ assert.match(await page.innerText('#synchroTotals'),/1,200,000원/);
+ assert.equal(await page.evaluate(()=>window.fundsLog?.length||0),0);
+ await commit();
+ assert.deepEqual(await page.evaluate(()=>[...new Set(FeeCalendar.activeLessons().map(l=>l.day))]),[4,5,6,7,18,19,20,21]);
+ assert.deepEqual(await page.evaluate(()=>FeeCalendar.synchro().weeks),[2,4]);
+ assert.equal(await page.locator('#workCalendar .synchro-empty').count(),15);
+ assert.deepEqual(await page.evaluate(()=>fundsLog.map(f=>f.slice(1))),[['qa','2027-01'],['qa','2027-01']]);
+ assert.match(await page.innerText('#workAmount'),/978,750/);
+ await shot('weekly-draft');
+ await page.click('#viewNotice');
+ assert.match(await page.innerText('#receiptContext'),/주간 시간표 2·4주차/);
+ assert.match(await page.inputValue('#generatedTextArea'),/주간 시간표 2·4주차.*선납/);
+ assert.match(await page.inputValue('#generatedTextArea'),/978,750/);
+ await page.click('#returnWork');await page.click('#synchroReload');
+ await page.waitForSelector('#synchroPrices input');
+ assert.equal(await page.locator('#synchroWeek').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('#synchroLessons input:checked').count(),12);
+ await page.click('#synchroMonth');await enterRates();await commit();
+ assert.deepEqual(await page.evaluate(()=>[FeeCalendar.activeLessons().length,FeeCalendar.activeLessons().reduce((s,l)=>s+l.hours,0),getAdjustmentTotal()]),[24,64,-101250]);
+ assert.match(await page.innerText('#workAmount'),/2,058,750/);
+ assert.equal(await page.locator('#workCalendar .calendar-event').count(),24);
+ assert.equal(await page.locator('#workCalendar [data-day="1"] .calendar-event').count(),0);
+ await page.click('#undoCalendar');
+ assert.deepEqual(await page.evaluate(()=>[FeeCalendar.synchro().weeks,FeeCalendar.activeLessons().length]),[[2,4],12]);
+ console.log('PASS next year via calculator, 24 lessons / 64h / 16 days, blank week, multiple weeks, mobile, 10% discount, monthly adjustments once, notice and undo');
  await page.evaluate(()=>{
    applyCalculatorState({version:8,currentTab:'payment',studentId:'qa',studentName:'예시원',targetYear:2026,targetMonth:12,
      adjustmentItems:[{label:'조정',amount:3000,kind:'other'}],
