@@ -249,8 +249,9 @@ function mockGateway(onState){
    window.choose=true;
  });
  const visibleTabs=()=>page.locator('#tabNavRow button:visible').evaluateAll(items=>items.map(b=>b.id));
- assert.deepEqual(await visibleTabs(),['btn-progress','btn-payment','btn-synchro']);
- await page.click('#btn-progress');assert.deepEqual(await visibleTabs(),['btn-progress','btn-payment','btn-synchro']);
+ const allModes=['btn-auto','btn-select','btn-manual','btn-guide','btn-first','btn-progress','btn-payment','btn-synchro'];
+ assert.deepEqual(await visibleTabs(),allModes);
+ await page.click('#btn-progress');assert.deepEqual(await visibleTabs(),allModes);
  await page.click('#btn-synchro');
  await page.locator('#synchroTag').selectOption('dec');
  await page.waitForSelector('#synchroPrices input');

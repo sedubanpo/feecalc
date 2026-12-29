@@ -115,7 +115,7 @@ const server=http.createServer((req,res)=>{
  for(const action of [copy,imageSave,imageCopy])assert.equal(await action.isDisabled(),false);
  // A restored registered record must block actual entry points, including overwrite, until corrected.
  await show('auto',{discountRate:101});
- await page.evaluate(()=>{currentLoadedRecordId='mock-record';updateServerSaveModeUi();});
+ await page.evaluate(()=>{currentLoadedRecordId='mock-record';memoPayloadCache[currentLoadedRecordId]=collectCalculatorState();updateServerSaveModeUi();});
  await checkBlocked();
  await page.evaluate(async()=>{
   await saveServerRecord('insert');await saveServerRecord('update');

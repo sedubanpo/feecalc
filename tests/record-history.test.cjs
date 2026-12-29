@@ -16,3 +16,21 @@ test('unicode names normalize without collapsing meaningful name distinctions',(
  const groups=groupRecords([row('a','가학생',''),row('b','가학생'.normalize('NFD'),''),row('c','가학생b','')]);
  assert.equal(groups.length,2);assert.equal(groups[0].records.length,2);
 });
+
+const {sameStudentMonth,validate}=require('../record-history.js');
+const payload={studentName:'검증 학생',studentId:'a',targetYear:2026,targetMonth:10,currentTab:'progress'};
+const saved=row('v1',payload.studentName,'2026-10-08T12:00:00Z',{...payload,payload,totalText:'123,000원'});
+test('only the same student and billing month may overwrite a version',()=>{
+ assert.equal(sameStudentMonth(payload,{...payload,targetMonth:'10'}),true);
+ for(const different of [{studentId:'b'},{studentId:''},{studentName:'다른 학생'},{targetMonth:9},{targetYear:2027}]){
+  assert.equal(sameStudentMonth(payload,{...payload,...different}),false);
+ }
+});
+test('reading and applying versions reject missing, stale and mismatched snapshots',()=>{
+ const summary={...saved,payload:null};
+ assert.doesNotThrow(()=>validate({...saved,savedAt:'2026-10-08T21:00:00+09:00'},'v1',summary));
+ for(const different of [{recordId:'v2'},{savedAt:'2026-10-09'},{totalText:'90,000원'},{payload:null},{payload:{}},
+  {payload:{...payload,studentName:'다른 학생'}},{payload:{...payload,targetYear:2027}},{payload:{...payload,studentId:'b'}}]){
+  assert.throws(()=>validate({...saved,...different},'v1',saved));
+ }
+});

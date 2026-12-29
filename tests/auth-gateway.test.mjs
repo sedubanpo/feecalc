@@ -123,7 +123,7 @@ test('different UID resets auth and reloads before history can initialize; same 
 });
 test('delayed deletion does not mutate records of the next auth generation', async () => {
     let resolve;
-    const context = {staffAuthEpoch:1, window:{confirm:()=>true},setServerRecordStatus(){},
+    const context = {staffAuthEpoch:1, serverSavePending:false,isServerConfigured:()=>true,formatSavedAt:()=>'',window:{confirm:()=>true},setServerRecordStatus(){},
         getSupabaseClient:()=>({rpc:()=>new Promise(r=>resolve=r)}),serverRecordHistory:[{recordId:'r'}],memoPayloadCache:{r:'new user cache'},currentLoadedRecordId:'r'};
     vm.createContext(context);vm.runInContext(inlineFunction('deleteServerRecord'),context);
     const pending = context.deleteServerRecord('r');context.staffAuthEpoch++;resolve({error:null});await pending;

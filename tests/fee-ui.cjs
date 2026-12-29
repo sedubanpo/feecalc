@@ -44,13 +44,14 @@ const root=path.resolve(__dirname,'..'),evidence=process.env.EVIDENCE_ROOT;
  await page.waitForFunction(()=>registryState==='ready');
  });
  await check('redesigned record card preserves open and delete actions',async()=>{
- await page.evaluate(()=>{window.testLateStudents=studentRegistry;studentRegistry=[];serverRecordHistory=[{recordId:'card-qa',studentName:'검증학생',targetYear:2026,targetMonth:9,currentTab:'auto',totalText:'250,000원',savedAt:'2026-09-30',payload:{studentId:'one'}}];renderServerRecordList();window.testOldOpen=window.open;window.testOldDelete=deleteServerRecord;window.open=(url)=>window.testOpened=url;deleteServerRecord=(id)=>window.testDeleted=id;});
+ await page.evaluate(()=>{window.testLateStudents=studentRegistry;studentRegistry=[];serverRecordHistory=[{recordId:'card-qa',studentName:'검증학생',targetYear:2026,targetMonth:9,currentTab:'auto',totalText:'250,000원',savedAt:'2026-09-30',payload:{studentId:'one'}}];renderServerRecordList();window.testSavedRecord=serverRecordHistory[0];window.testOldDelete=deleteServerRecord;deleteServerRecord=(id)=>window.testDeleted=id;});
  assert.equal(await page.locator('.record-student').innerText(),'검증학생');
  assert.equal(await page.locator('.record-amount').innerText(),'250,000원');
- await page.locator('.record-open-btn').click();assert.match(await page.evaluate(()=>testOpened),/recordId=card-qa/);
+ await page.locator('.record-open-btn').click();assert.equal(await page.locator('.record-preview .record-total strong').innerText(),'250,000원');
+ assert.equal(context.pages().length,1);
  await page.evaluate(()=>{studentRegistry=testLateStudents;FeeCalendar.refresh();});assert.equal(await page.locator('.school-label').innerText(),'검증중');
  await page.locator('.record-delete-btn').click();assert.equal(await page.evaluate(()=>testDeleted),'card-qa');
- await page.evaluate(()=>{window.open=testOldOpen;deleteServerRecord=testOldDelete;serverRecordHistory=[];renderServerRecordList();});
+ await page.evaluate(()=>{delete window.testSavedRecord;deleteServerRecord=testOldDelete;serverRecordHistory=[];renderServerRecordList();});
  });
  await check('deprecated controls removed',async()=>{assert.equal(await page.locator('#recordMemoInput,#coreDataArea').count(),0);});
  await check('temporary name calculates but does not save',async()=>{await page.locator('#studentName').fill('임시학생');await page.evaluate(()=>saveServerRecord());assert.equal(await page.evaluate(()=>testWrites.length),0);assert.match(await page.locator('#studentMatchStatus').innerText(),/임시 학생/);});
