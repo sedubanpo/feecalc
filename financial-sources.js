@@ -26,19 +26,21 @@
  function paragraph(text){const p=document.createElement('p');p.textContent=text;return p;}
  const retryText='수업·잔액·수납 다시 불러오기';
  const retry=()=>loadProgressLessons({preserveForecast:true});
- function begin(signal){
+ function begin(signal,progress=true){
   observe();active?.close();
   // A search can be abandoned by choosing another calculation method. Keep
   // the prior verified/failed state until both reads succeed for this search.
   const previous=signal&&{state:autoState,rows:[...automatic],nodes:[...summary.childNodes],help:help.textContent};
   clearAutomatic();
   help.textContent='연동 금액은 내역에서 확인하고, 별도 조정만 직접 추가하세요.';
-  const token={generation:autoGeneration,key:autoKey(),studentId:matchedStudent()?.id,month:month()};
+  const token={generation:autoGeneration,key:autoKey(),studentId:matchedStudent()?.id,month:month(),progress};
   autoState={...token,status:'loading'};summary.dataset.state='loading';summary.textContent='이월·초과금과 데스크 수납을 함께 확인합니다.';
   signal?.addEventListener('abort',()=>{
    if(!valid(token)||autoState?.status!=='loading')return;
    clearAutomatic();
-   if(previous.state){
+   // A superseded request cannot resume. Returning to the timetable
+   // starts a fresh pair of reads instead of restoring an orphaned spinner.
+   if(previous.state&&previous.state.status!=='loading'){
     autoState={...previous.state,generation:autoGeneration};
     for(const [provider,row] of previous.rows)automatic.set(provider,row);
     summary.dataset.state=previous.state.status;
@@ -79,7 +81,7 @@
   }
   for(const hint of hints)summary.append(paragraph(hint));
   summary.append(paragraph('최신 잔액과 수납을 함께 확인한 뒤 저장하거나 복사할 수 있습니다.'));
-  summary.append(recoveryActions(reasons));
+  summary.append(recoveryActions(reasons,token.progress));
  }
  // A timetable preview must not invalidate the current draft on failure or cancellation.
  async function applyReviewed(isCurrent, applyLessons){
@@ -110,19 +112,32 @@
    throw error;
   }
   const results=responses.map(r=>r.value),imports=results.flatMap(r=>r.items);
-  const previous=collectAdjustmentItems(true),items=C.reconcile(previous,imports),signature=C.signature(imports);
+  const previous=collectAdjustmentItems(true),signature=C.signature(imports);
   // Commit both sources together. A failed half must never look like a complete total.
   if(review){
    if(!review.isCurrent())return false;
-   token=begin();
+   token=begin(undefined,false);
    summary.replaceChildren(target);
   }
-  // Restoring a draft also refreshes payments. An unchanged verification
-  // must not push the same draft back onto the undo stack.
-  if(review||signature!==C.signature(previous))FeeCalendar.remember();
+  // A fresh check of a restored timetable must not create a new undo step
+  // that immediately rechecks and restores the same figures again.
+  const recheck=!review&&!token.progress;
+  if(review||(token.progress&&signature!==C.signature(previous)))FeeCalendar.remember();
   review?.applyLessons();
-  setAdjustmentItems(items);
-  autoState={...token,progress:!review,status:'ready',signature};
+  let change='';
+  if(recheck){
+   const linkedTotal=rows=>rows.reduce((sum,item)=>sum+(item.source?item.amount:0),0);
+   const before=linkedTotal(previous),after=linkedTotal(imports);
+   if(before!==after)change=`잔액·수납 합계가 바뀌었습니다. 이전 ${money(before)} → 현재 ${money(after)}`+
+    (previous.some(item=>!item.source&&item.amount)?' · 직접 입력한 조정은 유지했습니다.':'');
+   // Keep manual fields (including an in-progress edit) in place.
+   if(signature!==C.signature(previous)){
+    for(const row of [...el('adjustmentList').children])if(row._financialSource)row.remove();
+    for(const item of imports)addAdjustmentItem(item.label,item.amount,{kind:item.kind,source:item.source,silent:true});
+    syncLegacyAdjustmentInput();
+   }
+  }else setAdjustmentItems(C.reconcile(previous,imports));
+  autoState={...token,status:'ready',signature,change};
   summary.dataset.state='ready';
   for(const {provider,data,items,line,label} of results){
    automatic.set(provider,{key:token.key,data,signature:C.signature(items)});
@@ -148,7 +163,29 @@
   if(autoState.signature!==C.signature(collectAdjustmentItems(true)))return '연동된 잔액·수납 항목이 변경되었습니다. 수업을 다시 불러와 최신 금액을 반영해 주세요.';
   return '';
  }
- globalThis.FeeFinancialAuto={begin,sync,fail,issue,applyReviewed,ready:()=>autoState?.status==='ready'&&autoState.key===autoKey()&&!issue()};
+ function ready(){return autoState?.status==='ready'&&autoState.key===autoKey()&&!issue();}
+ function timetableStatus(){
+  if(autoState?.key!==autoKey())return {state:'idle',message:''};
+  if(ready())return {state:'ready',message:autoState.change||''};
+  if(autoState.status==='loading')return {state:'loading',message:'인트라넷 잔액과 데스크 수납을 확인하고 있습니다.'};
+  return {state:'error',message:autoState.message||issue()};
+ }
+ // Only a committed schedule can start this read. Preview and timetable
+ // re-import still verify both sources before replacing the current draft.
+ async function ensureTimetable(retry=false){
+  const source=FeeCalendar.synchro(),student=matchedStudent();
+  if(currentTab!=='select'||!student||!isServerConfigured()||source?.studentId!==student.id||source.month!==month())return;
+  if(autoState?.key===autoKey()&&(!retry||autoState.status==='loading'||ready()))return;
+  const token=begin(undefined,false);
+  if(retry)FeeCalendar.refresh();
+  try{await sync(token);}
+  catch(error){
+   if(!valid(token))return;
+   fail(token,error);
+   FeeCalendar.refresh();
+  }
+ }
+ globalThis.FeeFinancialAuto={begin,sync,fail,issue,applyReviewed,ready,ensureTimetable,timetableStatus};
  document.addEventListener('feecalc-auth-change',()=>{clearAutomatic();observe();});
  document.addEventListener('feecalc-adjustments-reset',clearAutomatic);
  for(const type of ['input','change'])document.addEventListener(type,e=>{if(['studentName','targetYear','targetMonth'].includes(e.target.id))observe();});
@@ -234,7 +271,7 @@
    summary.dataset.state='error';
    const title=document.createElement('strong');title.textContent='연동 금액을 다시 확인해 주세요';
    summary.replaceChildren(title,paragraph(reason),paragraph('최신 잔액과 수납을 다시 반영할 때까지 저장과 복사가 중단됩니다.'));
-   if(!autoState.progress)summary.append(paragraph('월별 시간표에서 잔액·수납 다시 확인을 누르세요.'));
+   if(!autoState.progress)summary.append(paragraph('학생 시간표에서 잔액·수납 다시 확인을 누르세요.'));
    summary.append(recoveryActions([reason],autoState.progress));
    updateAll();
   }
@@ -286,7 +323,7 @@
    if(paired){
     if(autoState.status==='stale')hints.add('최신 내역을 확인할 때까지 기존 합계는 보류됩니다.');
     if(autoState.status==='loading')hints.add('잔액과 수납을 함께 조회하고 있습니다. 완료 후 내역을 다시 확인하세요.');
-    else if(needsRetry)hints.add(autoState.progress===false?'월별 시간표에서 잔액·수납 다시 확인을 누르세요.':
+    else if(needsRetry)hints.add(autoState.progress===false?'학생 시간표에서 잔액·수납 다시 확인을 누르세요.':
      `${targetMonth} 계산에 반영하려면 잔액과 수납을 함께 다시 불러오세요.`);
    }
    hint.replaceChildren(...[...hints].map(paragraph));hint.hidden=!hints.size;

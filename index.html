@@ -511,7 +511,7 @@
                     <div class="record-panel-header">
                         <h3 class="record-panel-title text-sm font-bold text-gray-800">☁️ 저장된 수강료 기록</h3>
                         <div class="record-panel-actions">
-                            <button onclick="saveServerRecord('insert')" aria-label="새 기록 저장" class="py-2 bg-sky-700 text-white text-[10px] font-bold rounded hover:bg-sky-800">새 기록</button>
+                            <button id="serverInsertButton" onclick="saveServerRecord('insert')" aria-label="새 기록 저장" class="py-2 bg-sky-700 text-white text-[10px] font-bold rounded hover:bg-sky-800">새 기록</button>
                             <button id="serverUpdateButton" onclick="saveServerRecord('update')" class="px-3 py-2 bg-emerald-600 text-white text-[11px] font-bold rounded hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed" disabled>덮어쓰기</button>
                             <button onclick="refreshServerRecordList()" class="py-2 bg-gray-600 text-white text-[10px] font-bold rounded hover:bg-gray-700">새로고침</button>
                         </div>
@@ -3789,6 +3789,7 @@
         function updateServerSaveModeUi() {
             const btn = document.getElementById('serverUpdateButton');
             if (!btn) return;
+            document.getElementById('serverInsertButton')?.removeAttribute('title');
             btn.disabled = !staffAuthReady || serverSavePending || !currentLoadedRecordId;
             btn.title = currentLoadedRecordId ? '현재 불러온 저장본을 덮어씁니다.' : '저장본을 먼저 불러오면 덮어쓰기를 사용할 수 있습니다.';
         }
@@ -4463,11 +4464,11 @@
     <script src="month-picker.js?v=20261202-month-picker"></script>
     <link rel="stylesheet" href="calendar-workspace.css?v=20261229-workspace">
     <script src="synchro-month-core.js?v=20261229-prior-rates"></script>
-    <script src="calendar-workspace.js?v=20261229-workspace"></script>
+    <script src="calendar-workspace.js?v=20261229-restore-funds"></script>
     <script src="temporary-lessons.js?v=20261202-shared-selection"></script>
     <script src="calendar-dialogs.js?v=20261229-student-weeks"></script>
     <link rel="stylesheet" href="financial-sources.css?v=20261226-receipt-campus">
-    <script src="financial-sources.js?v=20261229-workspace"></script>
+    <script src="financial-sources.js?v=20261229-restore-funds"></script>
     <script src="progress-actions.js?v=20261215-discount"></script>
     <script src="prior-notice.js?v=20261226-receipt-campus"></script>
     <link rel="stylesheet" href="prior-notice.css?v=20261003-usage-audit">
@@ -4481,7 +4482,7 @@
     <script src="forecast-planner.js?v=20261202-shared-selection"></script>
     <script src="notice-record-core.js?v=20261202-planner-records"></script>
     <script src="notice-records.js?v=20261202-planner-records"></script>
-    <link rel="stylesheet" href="synchro-month.css?v=20261229-workspace">
+    <link rel="stylesheet" href="synchro-month.css?v=20261229-restore-funds">
     <dialog id="synchroDialog" aria-labelledby="synchroTitle">
         <header>
             <div><h2 id="synchroTitle">싱크로에스 학생 시간표</h2><p id="synchroWho"></p></div>
@@ -4519,7 +4520,7 @@
             <button type="button" id="synchroApply" disabled>선납 계산에 반영</button>
         </footer>
     </dialog>
-    <script src="synchro-month.js?v=20261229-prior-rates"></script>
+    <script src="synchro-month.js?v=20261229-restore-funds"></script>
     <script>
         // All workspace extensions have wrapped the same startup handler by now.
         // Hub authorization doesn't depend on the export library or images.

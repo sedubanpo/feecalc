@@ -335,14 +335,5 @@
             else if(request===epoch)dialog.close();
         }
     };
-    el('Funds').onclick=async()=>{
-        const source=FeeCalendar.synchro(),key=context();
-        if(source?.studentId!==matchedStudent()?.id||source.month!==month())return;
-        el('Funds').disabled=true;el('FundsStatus').textContent='잔액·수납 조회 중…';
-        try{
-            const ok=await FeeFinancialAuto.applyReviewed(()=>key===context()&&source===FeeCalendar.synchro(),()=>{});
-            if(key===context())el('FundsStatus').textContent=ok?'잔액·수납을 확인했습니다.':'다시 확인해 주세요.';
-        }catch(e){if(key===context())el('FundsStatus').textContent=errorMessage(e);}
-        finally{el('Funds').disabled=false;}
-    };
+    el('Funds').onclick=()=>FeeFinancialAuto.ensureTimetable(true);
 })();

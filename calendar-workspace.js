@@ -105,7 +105,12 @@
         rateWarning.innerHTML='<span role="status"></span> <button type="button">할인율 수정</button>';
         rateWarning.querySelector('span').textContent=el('discountRateError').textContent;
         rateWarning.querySelector('button').onclick=()=>{view='work';refresh();el('discountRate').focus();};
-        review.append(rateWarning);
+        const fundsWarning=document.createElement('div');
+        fundsWarning.id='noticeFundsWarning';
+        fundsWarning.hidden=true;
+        fundsWarning.innerHTML='<span role="status"></span> <button type="button">잔액·수납 다시 확인</button>';
+        fundsWarning.querySelector('button').onclick=()=>FeeFinancialAuto.ensureTimetable(true);
+        review.append(rateWarning,fundsWarning);
         el('captureArea').before(review);
         const legend=document.createElement('p');legend.id='calendarReceiptLegend';legend.textContent='날짜별 수업은 달력에, 금액 산출 근거는 과목·강사별 내역에 표시합니다.';el('receiptMiniCalGrid').after(legend);
         const calendarGrid=el('receiptMiniCalGrid'),calendarWeekdays=calendarGrid.previousElementSibling;
@@ -382,11 +387,19 @@
         const imported=currentTab==='select'&&options.synchro;
         el('synchroEntry').hidden=!!imported||!['auto','select','manual','first','guide'].includes(currentTab);
         el('synchroSource').hidden=!imported;
+        if(imported&&!synchroMismatch())window.FeeFinancialAuto?.ensureTimetable();
+        const funds=synchroStatus();
+        const warning=el('noticeFundsWarning');
+        warning.hidden=!funds?.message;
+        warning.dataset.state=funds?.state||'';
+        warning.querySelector('span').textContent=funds?.message||'';
+        warning.querySelector('button').hidden=!funds?.retry;
         if(imported){
             const period=FeeSynchroCore.periodLabel(imported);
             el('synchroOrigin').textContent='싱크로에스 '+period;
             el('synchroLabel').textContent=`${imported.month} · ${imported.tagName} · 출결 반영 전${synchroMismatch()?' · 학생 또는 월이 바뀌었습니다. 다시 불러오세요.':''}`;
-            el('synchroFunds').hidden=synchroMismatch()||!!window.FeeFinancialAuto?.ready();
+            el('synchroFunds').hidden=!funds.retry;
+            el('synchroFundsStatus').textContent=synchroMismatch()?'':funds.message;
             el('receiptContext').textContent=period+' 기준 · 출결 반영 전 예상 선납액';
         }
         el('receiptContext').hidden=!imported&&(currentTab!=='progress'||!el('receiptContext').textContent);
@@ -419,7 +432,17 @@
         if(currentTab==='history'&&historyMismatch()){el('dispTotal').textContent='학생·월 자료 재확인';el('generatedTextArea').value='선택 학생과 수업 이력의 학생·월이 다릅니다. 선택 학생의 기록을 다시 불러온 뒤 안내 문자를 생성하세요.';}
         const rateIssue=updateDiscountValidation();
         const chargeIssue=lessonIssue(lessons);
-        const pendingCharges=!!chargeIssue || (currentTab==='progress'&&lessons.some(r=>r.amount===null));
+        const pendingFunds=funds&&funds.state!=='ready';
+        const pendingCharges=!!chargeIssue||funds?.state==='mismatch'||(currentTab==='progress'&&lessons.some(r=>r.amount===null));
+        if(pendingFunds){
+            // The saved prices determine the subtotal. Only the payable total
+            // depends on the refreshed opening balance and desk receipts.
+            clearPreviousImage();
+            const pendingText=funds.state==='mismatch'?'학생·월 확인 필요':funds.state==='loading'?'잔액·수납 확인 중':'잔액·수납 확인 필요';
+            renderNoticeTotal(null,'예상 납부액',pendingText);
+            el('siblingSummaryArea')?.classList.add('hidden');
+            el('dispAdjRow').replaceChildren();
+        }
         if(pendingCharges){
             if(chargeIssue)renderNoticeTotal(null,'수강료',currentTab==='history'?'금액 확인 필요':'단가·조건 확인 필요');
             if(el('dispSubtotal'))el('dispSubtotal').textContent='확인 필요';
@@ -429,8 +452,9 @@
             if(historyDiscount)historyDiscount.lastElementChild.textContent='확인 필요';
         }
         el('noticeDiscountWarning').hidden=!rateIssue;
-        for(const id of ['saveNoticeImage','copyNoticeImage'])el(id).disabled=outputPending||!!rateIssue;
-        if(el('noticeRecordRetry'))el('noticeRecordRetry').disabled=!!rateIssue;
+        const blocked=!!(rateIssue||pendingFunds||chargeIssue);
+        for(const id of ['saveNoticeImage','copyNoticeImage'])el(id).disabled=outputPending||blocked;
+        if(el('noticeRecordRetry'))el('noticeRecordRetry').disabled=blocked;
         if(rateIssue){
             clearPreviousImage();
             renderNoticeTotal(null,'납부액');
@@ -735,7 +759,7 @@
                 for(const [key,value] of Object.entries({left:(grid.left-bounds.left+(grid.width-width)/2)+'px',top:(grid.top-bounds.top+(grid.height-height)/2)+'px',width:width+'px',height:height+'px',transform:'none','max-height':'none','z-index':'0'}))watermark.style.setProperty(key,value,'important');
             }
             const canvas=await html2canvas(area,{scale:2,scrollX:0,scrollY:0,foreignObjectRendering:true,useCORS:true,backgroundColor:'#fff',windowWidth:1440});
-            const checkContext=()=>{if((!sourceTarget&&discountRateIssue())||outputEpoch!==staffAuthEpoch||context!==JSON.stringify(collectCalculatorState()))throw Error('이미지 생성 중 계산 내용 또는 로그인 상태가 바뀌었습니다. 다시 출력하세요.');};
+            const checkContext=()=>{if((!sourceTarget&&(billingIssue()||window.FeeFinancialAuto?.issue()))||outputEpoch!==staffAuthEpoch||context!==JSON.stringify(collectCalculatorState()))throw Error('이미지 생성 중 계산 내용 또는 로그인 상태가 바뀌었습니다. 다시 출력하세요.');};
             checkContext();
             const blob=await new Promise((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error('이미지 생성에 실패했습니다.')),'image/png'));
             checkContext();
@@ -790,7 +814,13 @@
     const oldReset=resetAndUpdate;resetAndUpdate=function(...args){selectedDays.clear();options.synchro=null;options.source=null;options.previous=null;options.showComparison=false;options.placements=[];options.timetableSource=null;document.querySelectorAll('[data-schedule]').forEach(row=>{delete row.dataset.schedule;delete row.dataset.sourceIds;delete row.dataset.candidateKeys;row.dataset.legacyAggregate='false';});return oldReset(...args);};
     const oldClear=clearMonthlyState;clearMonthlyState=function(...args){draftMonth=null;selectedExtraId=null;legacySnapshot=null;options={layout:'compact',showComparison:false,cancelAsAttendance:false,hideNoticeCalendar:false,hideBalanceExplanation:false,hideNoticeTeachers:false,hideNoticeTimes:false,hideNoticeDurations:false,previous:null,source:null,placements:[],timetableSource:null};sourceSnapshot=null;candidateResult=null;candidateGroups=[];sourceContext='';sourceAttempt='';sourcePending='';clearTimeout(sourceTimer);fetchToken++;selectedDays.clear();undo=[];if(el('sourceCandidates'))el('sourceCandidates').hidden=true;document.querySelectorAll('[data-schedule]').forEach(row=>{delete row.dataset.schedule;delete row.dataset.sourceIds;delete row.dataset.candidateKeys;row.dataset.legacyAggregate='false';});return oldClear(...args);};
     const oldSave=saveServerRecord;saveServerRecord=function(...args){refresh();if(currentTab==='history'&&historyMismatch()){setServerRecordStatus('선택 학생의 수업 이력을 다시 불러온 뒤 저장하세요.','warning');return;}if(legacySnapshot){setServerRecordStatus('폐기된 AI예측 저장본은 열람만 가능합니다. 새 계산으로 시작하세요.','warning');return;}const issue=billingIssue();if(issue){setServerRecordStatus(issue,'warning');return;}return oldSave(...args);};
-    const oldSaveUi=updateServerSaveModeUi;updateServerSaveModeUi=function(){oldSaveUi();if(legacySnapshot||(currentTab==='history'&&historyMismatch())||billingIssue())document.querySelectorAll('[onclick^="saveServerRecord("]').forEach(b=>b.disabled=true);};
+    const oldSaveUi=updateServerSaveModeUi;updateServerSaveModeUi=function(){
+        oldSaveUi();
+        const problem=billingIssue();
+        if(legacySnapshot||(currentTab==='history'&&historyMismatch())||problem){
+            document.querySelectorAll('[onclick^="saveServerRecord("]').forEach(b=>{b.disabled=true;if(problem)b.title=problem;});
+        }
+    };
     function synchroMismatch(){
         return options.synchro&&(options.synchro.studentId!==matchedStudent()?.id||options.synchro.month!==month());
     }
@@ -819,14 +849,18 @@
         }
         view='work';switchTab('select');
     }
+    function synchroStatus(){
+        if(currentTab!=='select'||!options.synchro)return null;
+        if(synchroMismatch())return {state:'mismatch',message:'학생과 계산 월을 확인한 뒤 해당 학생의 시간표를 다시 불러오세요.'};
+        const status=window.FeeFinancialAuto?.timetableStatus();
+        if(!status||status.state==='idle')return {state:'idle',message:'잔액·수납을 다시 확인해 주세요.',retry:true};
+        return {...status,retry:status.state==='error'};
+    }
     function billingIssue(lessons){
-        return discountRateIssue()||lessonIssue(lessons);
+        const funds=synchroStatus();
+        return discountRateIssue()||lessonIssue(lessons)||(funds&&funds.state!=='ready'?funds.message:'');
     }
     function lessonIssue(lessons){
-        if(currentTab==='select'&&options.synchro){
-            if(synchroMismatch())return '학생·월이 달라졌습니다. 선택한 학생의 시간표를 다시 불러오세요.';
-            if(!window.FeeFinancialAuto?.ready())return '학생 시간표에서 잔액·수납을 다시 확인해 주세요.';
-        }
         if(['auto','select','history'].includes(currentTab)&&(lessons||activeLessons()).some(r=>r.amount===null))
             return '금액이 미확인인 수업이 있습니다. 단가와 수업 시간을 확인해 주세요. 무료 수업은 0원을 입력하세요.';
         if(currentTab==='first'){
@@ -863,7 +897,13 @@
     window.downloadImage=()=>outputImage('save');window.processAiPrediction=()=>setServerRecordStatus('AI예측 기능은 폐기되었습니다.','warning');
     const oldInit=initWorkspaceLayout;initWorkspaceLayout=function(){oldInit();setup();};
     const oldLoad=window.onload;window.onload=async function(...args){try{const value=await oldLoad.apply(this,args);setup();updateBatch();refresh();return value;}finally{if(el('productHeader'))document.documentElement.classList.remove('workspace-loading');else{document.documentElement.classList.remove('workspace-loading');document.body.replaceChildren(Object.assign(document.createElement('p'),{textContent:'화면을 준비하지 못했습니다. 새로고침해 주세요.'}));}}};
-    const oldStudentMatch=syncStudentMatch;syncStudentMatch=function(...args){const result=oldStudentMatch(...args);scheduleSourceLookup();return result;};
+    const oldStudentMatch=syncStudentMatch;syncStudentMatch=function(...args){
+        const result=oldStudentMatch(...args);
+        scheduleSourceLookup();
+        // A record link can load before the student registry is ready.
+        if(!applying&&currentTab==='select'&&options.synchro)queue();
+        return result;
+    };
     const oldRecords=renderServerRecordList;renderServerRecordList=function(){oldRecords();decorateRecords();};
     const knownSchools=typeof SCHOOL_ICONS==='undefined'?{}:SCHOOL_ICONS;
     function schoolHtml(student){
