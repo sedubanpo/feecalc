@@ -56,13 +56,19 @@
         const dated=tag.name.trim().match(/^#?\s*((?:19|20|21)?\d{2})\s*(?:년\s*[-./]?|[-./])\s*(0?[1-9]|1[0-2])\s*월?$/);
         if(dated&&((dated[1].length===2?'20':'')+dated[1]+'-'+dated[2].padStart(2,'0'))!==month)
             throw Error('시간표 태그와 계산 월이 일치하지 않습니다. 해당 월의 태그를 다시 선택하세요.');
-        const groups=[],keys=new Map();
-        const lessons=data.lessons.map(row=>{
+        const groups=[],keys=new Map(),lessons=[];
+        let excludedClinics=0;
+        for(const row of data.lessons){
+            // Synchro-S clinics may have no assigned instructor. Use the original
+            // subject so a display alias cannot hide a billable class.
+            const subjectName=text(row?.originalSubject)?row.originalSubject:row?.subject;
+            const clinic=text(subjectName)&&subjectName.trim()==='클리닉';
             if(!text(row?.date)||row.date.slice(0,7)!==month||!/^20\d\d-\d\d-\d\d$/.test(row.date)||Number(row.date.slice(-2))<1||Number(row.date.slice(-2))>C.daysInMonth(month)
                 ||!clock.test(row.start)||(!clock.test(row.end)&&row.end!=='24:00')||row.start>=row.end
                 ||!['recurring','one_off','rescheduled','temporary'].includes(row.source)
-                ||![row.subject,row.teacher,row.type].every(text))
+                ||!text(row.subject)||!text(row.type)||(!clinic&&!text(row.teacher)))
                 throw Error('수업 날짜·시각·과목·강사·유형 중 누락된 정보가 있습니다. 싱크로에스에서 확인해 주세요.');
+            if(clinic){excludedClinics++;continue;}
             const length=minutes(row.end)-minutes(row.start);
             const subject=printable(row.subject),teacher=printable(row.teacher),type=printable(row.type).replace(/^개별$/,'개별정규');
             const key=JSON.stringify([subject,row.originalSubject||subject,row.teacherId,teacher,type,length]);
@@ -77,14 +83,15 @@
             else if(row.source==='temporary')labels.push('임시 수업');
             if(row.absence)labels.push('결석 표시');
             if(row.conflict)labels.push('충돌 확인');
-            return {date:row.date,start:row.start,end:row.end,group:keys.get(key),course:[subject,row.teacherId||teacher],
-                labels,review:!!(row.absence||row.conflict)};
-        }).sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start)||a.end.localeCompare(b.end));
+            lessons.push({date:row.date,start:row.start,end:row.end,group:keys.get(key),course:[subject,row.teacherId||teacher],
+                labels,review:!!(row.absence||row.conflict)});
+        }
+        lessons.sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start)||a.end.localeCompare(b.end));
         for(const row of lessons){
             if(lessons.some(other=>row!==other&&overlap(row,other))){row.review=true;row.labels.push('시간 겹침');}
             row.selected=!row.review;
         }
-        return {studentId,month,tags:data.tags,tag,groups,lessons,mode:'month',selectedWeeks:new Set(),...calendar(month,lessons)};
+        return {studentId,month,tags:data.tags,tag,groups,lessons,excludedClinics,mode:'month',selectedWeeks:new Set(),...calendar(month,lessons)};
     }
     // Match the individual student's displayed courses. No weekday, clock time,
     // subject family, or library default can stand in for a missing condition.

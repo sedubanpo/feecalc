@@ -91,7 +91,8 @@
             core.setPreviousRates(model,matchRates(prior));
             const count=model.lessons.length,days=FeeCalendarCore.daysInMonth(scope.month)-model.emptyDays.length;
             status.textContent=count?`월 전체 ${days}일 · 수업 ${count}건 · ${core.duration(model.monthMinutes)} · 수업 없음 ${model.emptyDays.length}일`:
-                '이 달에 등록된 수업이 없습니다. 계산 월과 시간표 태그를 확인하세요.';
+                model.excludedClinics?'이번 달은 클리닉만 등록되어 있습니다.':'이 달에 등록된 수업이 없습니다. 계산 월과 시간표 태그를 확인하세요.';
+            if(model.excludedClinics)status.textContent+=` · 클리닉 ${model.excludedClinics}건은 수강료 계산과 안내서에서 제외했습니다.`;
             render();el('Review').hidden=false;
             dialog.querySelector('.synchro-content').scrollTop=0;
         }catch(e){
@@ -275,7 +276,7 @@
         el('FindRate').hidden=!needPrice;
         el('Totals').replaceChildren(node('span','',`선택 ${result.days}일 · ${result.count}건 · ${core.duration(result.minutes)||'0분'}`),
             node('strong','',!result.count||needPrice?'':result.subtotal===null?'수업 확인 필요':'수업료 소계 '+money(result.subtotal)));
-        hint.textContent=!model.lessons.length?'수업이 없어 기존 계산을 유지합니다.':
+        hint.textContent=!model.lessons.length?'반영할 수업이 없어 기존 계산을 유지합니다.':
             result.issue||'선택형 수업과 제외일을 교체하고 할인·이월·초과금·기수납액을 반영합니다.';
         apply.disabled=!!result.issue;
     }
