@@ -66,6 +66,38 @@ test('scope, tags, dates, types and availability cannot leak into lesson rows',(
  assert.equal(S.read({...x,chooseTag:true},ctx).lessons,undefined);
  assert.deepEqual(S.read(data([]),ctx).lessons,[]);
 });
+test('January clinic periods never become charge rows, rate groups, or weekly hours',()=>{
+ const january={studentId:'qa',month:'2027-01'},jan={id:'jan',name:'27년-1월'};
+ const lessons=[];
+ for(const start of [4,11,18,25])for(let offset=0;offset<5;offset++){
+   const date='2027-01-'+String(start+offset).padStart(2,'0'),math=[0,2,3].includes(offset);
+   lessons.push(lesson(1,math?'10:00':'14:00',math?'12:00':'16:00',{date,subject:math?'수학':'과학'}));
+   lessons.push(lesson(1,math?'12:00':'16:00',math?'14:00':'18:00',
+     {date,subject:'클리닉',originalSubject:'클리닉',teacher:'',teacherId:'',type:'조교 관리',source:'one_off'}));
+ }
+ const source={...january,tag:jan,tags:[jan],lessons},before=structuredClone(source);
+ const m=S.read(source,january);
+ assert.deepEqual(source,before);
+ assert.equal(m.excludedClinics,20);
+ assert.equal(m.monthMinutes,40*60);
+ assert.deepEqual(m.weeks.map(w=>w.minutes),[0,600,600,600,600]);
+ assert.deepEqual(m.groups.map(g=>g.subject),['수학','과학']);
+ m.groups.forEach(g=>g.rate='10000');
+ const result=S.calculate(m);
+ assert.deepEqual(result.rows.map(r=>r.dates.length),[12,8]);
+ assert.equal(result.subtotal,200000);
+ m.mode='week';m.selectedWeeks.add(2);
+ assert.equal(S.calculate(m).count,5);
+});
+test('clinic-only days stay empty and ordinary missing teachers still block import',()=>{
+ const clinic=lesson(2,'12:00','14:00',{subject:'클리닉',teacher:null,type:'조교 관리'});
+ const m=S.read(data([clinic,{...clinic,originalSubject:'클리닉',subject:'조교 관리',teacher:'예시'}]),ctx);
+ assert.equal(m.excludedClinics,2);
+ assert.equal(m.emptyDays.length,31);
+ assert.equal(S.calculate(m).subtotal,null);
+ for(const row of [{subject:'수학'},{subject:'수학 클리닉'},{originalSubject:'과학',subject:'클리닉'},{date:'2026-11-01'}])
+   assert.throws(()=>S.read(data([clinic,{...clinic,...row}]),ctx),/누락/);
+});
 test('two same-day sessions stay distinct, 24:00 is valid only as an end, hourly fees round per session',()=>{
  const model=S.read(data([lesson(1,'22:30','24:00'),lesson(1,'17:00','18:30'),lesson(8,'17:00','18:30')]),ctx);
  const group=model.groups[0];

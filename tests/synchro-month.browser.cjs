@@ -28,12 +28,15 @@ function mockGateway(onState){
        teacher:'예시',type:type||'개별정규',source:'recurring'});
    }
  }
+ const clinic={date:'2027-01-04',subject:'클리닉',originalSubject:'클리닉',type:'조교 관리',teacher:'',teacherId:'',
+   start:'17:00',end:'19:00',source:'one_off'};
+ january.push(clinic);
  const gateway={
   synchroMonth:async(args)=>{
    calls.push(args);
    if(args.month==='2027-01'){
      const jan={id:'jan',name:'#27년-1월'};
-     return {studentId:args.studentId,month:args.month,tags:[jan],tag:jan,lessons:window.empty?[]:january};
+     return {studentId:args.studentId,month:args.month,tags:[jan],tag:jan,lessons:window.empty?[]:window.clinicOnly?[clinic]:january};
    }
    const result={...args,tags:[tag],tag,lessons};
    if(window.pause)await new Promise(r=>window.resumeQuery=r);
@@ -114,10 +117,17 @@ function mockGateway(onState){
  assert.match(await page.innerText('#synchroStatus'),/등록된 수업이 없습니다/);
  assert.equal(await page.isDisabled('#synchroApply'),true);
  assert.equal(await page.locator('.synchro-date.no-class').count(),31);
- await page.evaluate(()=>window.empty=false);
+ await page.evaluate(()=>{window.empty=false;window.clinicOnly=true;});
+ await page.click('#synchroQuery');
+ await page.waitForFunction(()=>document.getElementById('synchroStatus').innerText.includes('클리닉만'));
+ assert.equal(await page.isDisabled('#synchroApply'),true);
+ assert.equal(await page.locator('#synchroPrices input').count(),0);
+ await page.evaluate(()=>window.clinicOnly=false);
  await page.click('#synchroQuery');await page.waitForSelector('#synchroPrices input');
  assert.match(await page.innerText('#synchroWho'),/예시원.*2027년 1월/);
  assert.match(await page.innerText('#synchroStatus'),/16일 · 수업 24건 · 64시간 · 수업 없음 15일/);
+ assert.match(await page.innerText('#synchroStatus'),/클리닉 1건/);
+ assert.doesNotMatch(await page.innerText('#synchroLessons'),/클리닉/);
  assert.equal(await page.locator('.synchro-date.no-class').count(),15);
  assert.equal(await page.locator('.synchro-date.class-date').count(),16);
  assert.equal(await page.locator('#synchroLessons input:checked').count(),24);
@@ -170,6 +180,8 @@ function mockGateway(onState){
  await shot('weekly-draft');
  await page.click('#viewNotice');
  assert.match(await page.innerText('#receiptContext'),/주간 시간표 2·4주차/);
+ assert.doesNotMatch(await page.innerText('#captureArea'),/클리닉/);
+ assert.doesNotMatch(await page.inputValue('#generatedTextArea'),/클리닉/);
  assert.match(await page.inputValue('#generatedTextArea'),/주간 시간표 2·4주차.*선납/);
  assert.match(await page.inputValue('#generatedTextArea'),/978,750/);
  await page.click('#returnWork');await page.click('#synchroReload');
